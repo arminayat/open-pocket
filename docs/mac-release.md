@@ -113,31 +113,34 @@ Developer ID; checked again from the unzipped app), published as the GitHub Rele
 [`mac-v0.1.0-202611221029`](https://github.com/arminayat/open-pocket/releases/tag/mac-v0.1.0-202611221029)
 (tag on `9abd388`; SHA-256 `507da6a7…f951fe2e2`; the public download returned 200).
 
+2026-12-07: from `main` at `6bff2e8` (iPhone-first Setup: TestFlight QR code, Paste key from the
+iPhone's copied key), `mac/testflight.sh` uploaded **0.1.0 (202612071201)** (`Uploaded Open Pocket`).
+Apple processed it (VALID, no encryption). Through the App Store Connect API its What to Test was set to
+the copy below, it was added to **Beta users** and submitted for Beta App Review: **Waiting for Beta
+Review** at the last check that day. The shared review notes' Mac paragraph now says the key is copied
+from Open Pocket on iPhone and pasted once (read back). 202611221026 stays in the internal group only.
+No new notarized zip was made; the GitHub Release is still 202611221029, without the new Setup.
+
 ### TestFlight copy
 
-In use since build 202611221026. 202611202203 went out with the same text under the old name and
-without the Recordings line.
+In use since build 202612071201. 202611221026 had the same text with the first bullet "In Setup,
+allow Bluetooth, connect your Pocket, and enter its key." and without "and Open Pocket on your
+iPhone" or the pasted-key report; 202611202203 also lacked the Recordings line and used the old name.
 
 What to Test:
 
-> Mac beta. You need an activated Pocket recorder.
-> - In Setup, allow Bluetooth, connect your Pocket, and enter its key.
+> Mac beta. You need an activated Pocket recorder and Open Pocket on your iPhone.
+> - New: Setup starts on your iPhone. Scan the QR code to get Open Pocket there and connect your Pocket. Then in its Settings › Open Pocket for Mac, tap Copy key, and click Paste key on the Mac (same Apple Account on both). Disconnect the Pocket on the iPhone (⋯ › Disconnect) so the Mac can connect. Typing the key still works.
 > - Install Pocket Mic: press Show Pocket Mic in Finder, drag it into the HAL folder that opens (Finder asks for your password), then restart your Mac.
 > - Grant Accessibility so Open Pocket can press your dictation app's hotkey and media keys.
 > - Dictate: with the side switch in normal mode, press the side button, speak, press again, and check that your dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) types the text.
 > - Gestures: in call mode, turn gestures on and try 2 taps (play/pause) and 3 taps (next track), then your own actions. Optionally run Teach Open Pocket your taps.
 > - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear, that a new one shows up after your iPhone uploads it, and that audio plays (it downloads first).
-> - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
-
-For the next Mac build (iPhone-first setup, not yet uploaded), replace the first bullet with:
-"In Setup, set up Open Pocket on your iPhone first (scan the QR code), then in its Settings › Open
-Pocket for Mac tap Copy key and click Paste key on the Mac. Allow Bluetooth and connect your
-Pocket." and in the review notes say the user pastes the key once, copied from Open Pocket on
-iPhone.
+> - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, a pasted key that isn't accepted, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
 
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
-> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key, which the user enters once; it is stored in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and restarts the Mac. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
+> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and restarts the Mac. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
 
 ## Not yet verified
 
