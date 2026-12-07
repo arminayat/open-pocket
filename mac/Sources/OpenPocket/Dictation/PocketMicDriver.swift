@@ -22,10 +22,13 @@ enum PocketMicDriver {
 
     /// Returns an error message, or nil on success. Asks for the admin password.
     /// The sandboxed TestFlight build can't write to /Library: it shows the driver and the folder
-    /// in Finder instead, and returns what to do next.
+    /// in Finder instead; Setup shows the rest (drag it in, then `sudo killall coreaudiod`).
     static func install() -> String? {
         guard let source = bundled?.path else { return "This build doesn't include Pocket Mic." }
-        if Distribution.appStore { return showForManualInstall(source) }
+        if Distribution.appStore {
+            showForManualInstall(source)
+            return nil
+        }
         let shell = [
             "rm -rf \(quote(installedPath))",
             "cp -R \(quote(source)) /Library/Audio/Plug-Ins/HAL/",
@@ -42,10 +45,9 @@ enum PocketMicDriver {
         return nil
     }
 
-    private static func showForManualInstall(_ source: String) -> String {
+    private static func showForManualInstall(_ source: String) {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/Library/Audio/Plug-Ins/HAL", isDirectory: true))
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: source)])
-        return "Drag Pocket Mic into the HAL folder that just opened (Finder asks for your password), then restart your Mac."
     }
 
     private static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }

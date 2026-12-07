@@ -73,7 +73,9 @@ item `heypocket` (shared with the `pocket` CLI) and clears the clipboard. Typing
 it or `pocket key export` from another Mac works too. Keys are 8–64 printable
 ASCII characters without `&`, the iPhone's rule. Settings › Recorder has Paste
 new key for a changed key. Then Setup asks for Bluetooth and Accessibility (to
-press hotkeys) and installs Pocket Mic, which asks for your password. Ad-hoc builds change
+press hotkeys) and installs Pocket Mic, which asks for your password. The TestFlight build
+can't install it: it shows the driver in Finder to drag into the HAL folder, then the command
+`sudo killall coreaudiod` (Copy, Open Terminal) that loads it without a restart. Ad-hoc builds change
 signature on every build, so macOS may ask for the Keychain key and
 Accessibility again after a rebuild. If Accessibility looks on but hotkeys
 fail, remove the app from the list and add it again.

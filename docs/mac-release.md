@@ -7,7 +7,7 @@ For maintainers. The Mac app ships two ways, from the same code:
 | Script | [`mac/testflight.sh`](../mac/testflight.sh) | [`mac/release.sh`](../mac/release.sh) |
 | Bundle ID | `com.nestorcodecrafters.openpocket` (shared with the iPhone app) | `com.nestorcodecrafters.openpocket.mac` |
 | App Sandbox | On (TestFlight requires it) | Off |
-| Pocket Mic | Shown in Finder; the person drags it into `/Library/Audio/Plug-Ins/HAL` and restarts | Installed by the app with an administrator prompt |
+| Pocket Mic | Shown in Finder; the person drags it into `/Library/Audio/Plug-Ins/HAL`, then runs `sudo killall coreaudiod` in Terminal (Setup shows it with Copy and Open Terminal); restarting the Mac is the fallback | Installed by the app with an administrator prompt |
 | Shell-command gestures | Not offered | Yes |
 | Run a Shortcut | `shortcuts://run-shortcut` (opens Shortcuts) | `/usr/bin/shortcuts run` |
 | OpenWhispr history | Read through a read-only sandbox exception | Read directly |
@@ -138,6 +138,12 @@ What to Test:
 > - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear, that a new one shows up after your iPhone uploads it, and that audio plays (it downloads first).
 > - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, a pasted key that isn't accepted, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
 
+For the next Mac build (Pocket Mic loaded from Terminal, not yet uploaded), the Pocket Mic bullet
+becomes: "Install Pocket Mic: press Show Pocket Mic in Finder and drag it into the HAL folder that
+opens (Finder asks for your password), then copy the command Setup shows (sudo killall coreaudiod),
+run it in Terminal and type your password. No restart." The review notes' "and restarts the Mac"
+becomes "and runs one Terminal command Setup shows to reload audio drivers".
+
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
 > Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and restarts the Mac. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
@@ -145,10 +151,13 @@ Review notes (appended to the iPhone notes; App Store Connect shares one set per
 ## Not yet verified
 
 - In the TestFlight build: posting the dictation hotkey and media keys from the sandbox (CGEvent
-  with Accessibility), switching the default input device, Bluetooth, and the drag-in Pocket Mic
-  install. The sandboxed build launched locally on 2026-11-20; nothing else was tried. Since the
-  iCloud entitlements it only runs from TestFlight. If posting keys turns out to be blocked in the
-  sandbox, dictation can't work from TestFlight.
+  with Accessibility), switching the default input device, Bluetooth, and dragging Pocket Mic in
+  with Finder. The sandboxed build launched locally on 2026-11-20. Since the iCloud entitlements it
+  only runs from TestFlight. If posting keys turns out to be blocked in the sandbox, dictation can't
+  work from TestFlight. The reload itself was checked on 2026-12-07 on macOS 27: Pocket Mic from the
+  installed TestFlight build (202611221026, TestFlight-signed), copied into the HAL folder with
+  `sudo cp -R`, didn't appear until `sudo killall coreaudiod`, then appeared within about 2 seconds
+  (`system_profiler SPAudioDataType`), without a restart.
 - In the notarized build: installing Pocket Mic (AppleScript `do shell script … with administrator
   privileges` under the hardened runtime), Accessibility hotkeys and Bluetooth on another Mac.
 - Recordings against the real container. Only the parser was checked, on a synthetic folder

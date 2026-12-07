@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SetupView: View {
@@ -60,11 +61,13 @@ struct SetupView: View {
                 }
                 step(3, "Install Pocket Mic",
                      detail: "The virtual microphone your dictation app listens to. Installed\(PocketMicDriver.installedVersion.map { ", version \($0)" } ?? "").") {
-                    Text(Distribution.appStore
-                         ? "The virtual microphone your dictation app listens to. This version can't install it for you: it shows Pocket Mic and the folder it goes in, you drag it across, then restart your Mac."
-                         : "The virtual microphone your dictation app listens to. Installing asks for your password, and sound drops out for a second.")
-                    Button(model.installing ? "Installing…" : Distribution.appStore ? "Show Pocket Mic in Finder" : "Install Pocket Mic") { model.installMic() }
-                        .buttonStyle(PrimaryButtonStyle()).disabled(model.installing)
+                    if Distribution.appStore {
+                        PocketMicManualInstall()
+                    } else {
+                        Text("The virtual microphone your dictation app listens to. Installing asks for your password, and sound drops out for a second.")
+                        Button(model.installing ? "Installing…" : "Install Pocket Mic") { model.installMic() }
+                            .buttonStyle(PrimaryButtonStyle()).disabled(model.installing)
+                    }
                     if let e = model.installError { Text(e).foregroundStyle(Palette.warn) }
                 }
                 step(4, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
@@ -183,5 +186,64 @@ struct DictationAppSettings: View {
     }
     private var style: Binding<HotkeyStyle> {
         Binding(get: { model.settings.style }, set: { model.settings.style = $0 })
+    }
+}
+
+/// The TestFlight build can't write to /Library or reload the audio system itself, so the person
+/// does both: drags Pocket Mic into place, then reloads audio drivers from Terminal. No Mac restart.
+/// `killall` is what works since macOS 14.4, which stopped `launchctl kickstart -k` on coreaudiod.
+struct PocketMicManualInstall: View {
+    @EnvironmentObject private var model: AppModel
+    @StateObject private var copied = Box(false)
+
+    static let command = "sudo killall coreaudiod"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("The virtual microphone your dictation app listens to. This version can't install it itself, so it takes two short steps. No restart needed.")
+            part(1, "Drag Pocket Mic into the HAL folder that opens. Finder asks for your password.") {
+                Button("Show Pocket Mic in Finder") { model.installMic() }
+                    .buttonStyle(PrimaryButtonStyle())
+            }
+            part(2, "Load it: paste this into Terminal, press Return, then type your Mac password. Sound drops out for a second.") {
+                HStack(spacing: 10) {
+                    Text(Self.command)
+                        .font(.system(size: 13, design: .monospaced)).foregroundStyle(Palette.ink)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12).frame(height: 40)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.field))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
+                    Button(copied.value ? "Copied" : "Copy") { copy() }
+                        .buttonStyle(SecondaryButtonStyle())
+                    Button("Open Terminal") { openTerminal() }
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+            }
+            Text("This step turns green once Pocket Mic shows up. If it doesn't, restart your Mac.")
+                .font(.system(size: 13)).foregroundStyle(Palette.muted)
+        }
+    }
+
+    private func part<Content: View>(_ n: Int, _ text: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text("\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.body)
+                .frame(width: 22, height: 22).background(Circle().strokeBorder(Palette.faint, lineWidth: 1.5))
+            VStack(alignment: .leading, spacing: 10) {
+                Text(text)
+                content()
+            }
+        }
+    }
+
+    private func copy() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(Self.command, forType: .string)
+        copied.value = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied.value = false }
+    }
+
+    private func openTerminal() {
+        guard let terminal = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Terminal") else { return }
+        NSWorkspace.shared.openApplication(at: terminal, configuration: NSWorkspace.OpenConfiguration())
     }
 }

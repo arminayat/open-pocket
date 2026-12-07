@@ -74,7 +74,8 @@ struct SettingsView: View {
                 Row(title: "Show in the Dock", detail: "The menu-bar icon always opens this window.") {
                     Switch(isOn: Binding(get: { model.settings.showInDock }, set: { model.settings.showInDock = $0 }), label: "Show in the Dock")
                 }
-                Row(title: "Pocket Mic", detail: model.micInstalled ? "Virtual microphone · \(PocketMicDriver.installedVersion ?? "") · installed" : "Virtual microphone · not installed") {
+                Row(title: "Pocket Mic", detail: (model.micInstalled ? "Virtual microphone · \(PocketMicDriver.installedVersion ?? "") · installed" : "Virtual microphone · not installed")
+                    + (Distribution.appStore ? ". After dragging it into the HAL folder, run \(PocketMicManualInstall.command) in Terminal." : "")) {
                     Button(Distribution.appStore ? "Show in Finder" : model.micInstalled ? "Reinstall" : "Install") { model.installMic() }
                         .buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.installing)
                 }
