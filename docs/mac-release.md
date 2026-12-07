@@ -121,32 +121,38 @@ Review** at the last check that day. The shared review notes' Mac paragraph now 
 from Open Pocket on iPhone and pasted once (read back). 202611221026 stays in the internal group only.
 No new notarized zip was made; the GitHub Release is still 202611221029, without the new Setup.
 
+2026-12-07, later: from `main` at `0a7b549` (Pocket Mic loaded with `sudo killall coreaudiod`
+instead of a restart), `mac/testflight.sh` uploaded **0.1.0 (202612071517)** (`Uploaded OpenPocket`,
+`EXPORT SUCCEEDED`). Apple processed it (VALID, no encryption); the internal group "Me" has every
+build, so it is in testing there. Through the API its What to Test was set to the copy below, the
+review notes' Mac paragraph names the Terminal command (both read back), and it was added to
+**Beta users**. Submitting it for Beta App Review was refused with `ANOTHER_BUILD_IN_REVIEW` while
+202612071201 was still Waiting for Beta Review, so it is submitted once that review ends; Beta users
+get it only after approval.
+
 ### TestFlight copy
 
-In use since build 202612071201. 202611221026 had the same text with the first bullet "In Setup,
-allow Bluetooth, connect your Pocket, and enter its key." and without "and Open Pocket on your
-iPhone" or the pasted-key report; 202611202203 also lacked the Recordings line and used the old name.
+In use since build 202612071517. 202612071201 had the Pocket Mic bullet "Install Pocket Mic: press
+Show Pocket Mic in Finder, drag it into the HAL folder that opens (Finder asks for your password),
+then restart your Mac." 202611221026 also had the first bullet "In Setup, allow Bluetooth, connect
+your Pocket, and enter its key." and lacked "and Open Pocket on your iPhone" and the pasted-key
+report; 202611202203 also lacked the Recordings line and used the old name.
 
 What to Test:
 
 > Mac beta. You need an activated Pocket recorder and Open Pocket on your iPhone.
 > - New: Setup starts on your iPhone. Scan the QR code to get Open Pocket there and connect your Pocket. Then in its Settings › Open Pocket for Mac, tap Copy key, and click Paste key on the Mac (same Apple Account on both). Disconnect the Pocket on the iPhone (⋯ › Disconnect) so the Mac can connect. Typing the key still works.
-> - Install Pocket Mic: press Show Pocket Mic in Finder, drag it into the HAL folder that opens (Finder asks for your password), then restart your Mac.
+> - New: Install Pocket Mic without a restart. Press Show Pocket Mic in Finder and drag it into the HAL folder that opens (Finder asks for your password), then copy the command Setup shows (sudo killall coreaudiod), run it in Terminal and type your password.
 > - Grant Accessibility so Open Pocket can press your dictation app's hotkey and media keys.
 > - Dictate: with the side switch in normal mode, press the side button, speak, press again, and check that your dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) types the text.
 > - Gestures: in call mode, turn gestures on and try 2 taps (play/pause) and 3 taps (next track), then your own actions. Optionally run Teach Open Pocket your taps.
 > - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear, that a new one shows up after your iPhone uploads it, and that audio plays (it downloads first).
 > - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, a pasted key that isn't accepted, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
 
-For the next Mac build (Pocket Mic loaded from Terminal, not yet uploaded), the Pocket Mic bullet
-becomes: "Install Pocket Mic: press Show Pocket Mic in Finder and drag it into the HAL folder that
-opens (Finder asks for your password), then copy the command Setup shows (sudo killall coreaudiod),
-run it in Terminal and type your password. No restart." The review notes' "and restarts the Mac"
-becomes "and runs one Terminal command Setup shows to reload audio drivers".
 
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
-> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and restarts the Mac. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
+> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and runs one Terminal command Setup shows to reload audio drivers (sudo killall coreaudiod, which restarts the macOS audio service so it loads the driver; the app never runs it itself). Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
 
 ## Not yet verified
 
