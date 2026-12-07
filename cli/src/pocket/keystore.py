@@ -14,7 +14,9 @@ import subprocess
 
 SERVICE = "heypocket"
 ACCOUNT = "session-key"
-KEY_RE = re.compile(r"^[A-Za-z0-9]{8,64}$")
+# Same rule as Open Pocket on iPhone and Mac: printable ASCII without "&", which separates the
+# login command (SK&<key>). Keys made by `pocket pair` are letters and digits.
+KEY_RE = re.compile(r"^[\x21-\x25\x27-\x7e]{8,64}$")
 
 
 class KeyStoreError(Exception):
@@ -24,7 +26,7 @@ class KeyStoreError(Exception):
 def validate(key: str) -> str:
     key = key.strip()
     if not KEY_RE.match(key):
-        raise KeyStoreError("That does not look like a Pocket key (expected 8-64 letters/digits).")
+        raise KeyStoreError("That does not look like a Pocket key (expected 8-64 characters, no spaces or &).")
     return key
 
 

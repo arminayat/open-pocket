@@ -3,40 +3,62 @@ import SwiftUI
 struct SetupView: View {
     @EnvironmentObject private var model: AppModel
     @StateObject private var keyText = Box("")
-    @StateObject private var keyError = Box<String?>(nil)
+
+    /// Open Pocket's public TestFlight beta. The same link installs the iPhone and the Mac build.
+    static let betaLink = "https://testflight.apple.com/join/qkq1GB2v"
 
     private var done: [Bool] {
-        [model.key != nil, model.ble.status == .connected, model.micInstalled, model.accessibility, model.settings.shortcut != nil]
+        [model.key != nil || model.iPhoneReady, model.key != nil, model.ble.status == .connected,
+         model.micInstalled, model.accessibility, model.settings.shortcut != nil]
     }
-    private var current: Int { done.firstIndex(of: false) ?? 5 }
+    private var current: Int { done.firstIndex(of: false) ?? done.count }
 
     var body: some View {
         Page(maxWidth: 860) {
             PageHeader(title: "Set up your Pocket",
-                       subtitle: "Once per Mac. Your dictation app keeps its own setup: models, cleanup, dictionary.")
+                       subtitle: "Start on your iPhone, then finish here. Once per Mac; your dictation app keeps its own setup.")
 
             VStack(alignment: .leading, spacing: 0) {
-                step(0, "Your Pocket's key", detail: model.key.map { "In this Mac's Keychain (\(Keystore.masked($0)))." }) {
-                    Text("A Pocket accepts one key. Paste the one from your other Mac (pocket key export) or from Open Pocket on iPhone.")
+                step(0, "Set up Open Pocket on iPhone",
+                     detail: model.iPhoneReady ? "Done." : "Not needed: this Mac already has your Pocket's key.") {
+                    HStack(alignment: .top, spacing: 20) {
+                        QRCode(text: Self.betaLink)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Open Pocket on iPhone signs in to your Pocket account and finds the key your Pocket accepts. Scan this with your iPhone's camera to join the beta in TestFlight, then follow Set up your recorder in the app's Settings.")
+                            Button("My iPhone is connected") { model.iPhoneReady = true }
+                                .buttonStyle(PrimaryButtonStyle())
+                            Text("Already have the key from pocket key export on another Mac? Continue too.")
+                                .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                        }
+                    }
+                }
+                step(1, "Paste your Pocket's key",
+                     detail: model.key.map { "In this Mac's Keychain (\(Keystore.masked($0)))." } ?? "From Open Pocket on iPhone.") {
+                    Text("On your iPhone, open Settings › Open Pocket for Mac in Open Pocket and tap Copy key. With the same Apple Account on both, it's on this Mac's clipboard too.")
                     HStack(spacing: 10) {
-                        SecureField("Key", text: $keyText.value)
+                        Button("Paste key") { model.pasteKey() }
+                            .buttonStyle(PrimaryButtonStyle())
+                        SecureField("Or type it", text: $keyText.value)
                             .textFieldStyle(.plain).font(.system(size: 14))
-                            .padding(.horizontal, 10).frame(width: 240, height: 36)
+                            .padding(.horizontal, 10).frame(width: 220, height: 36)
                             .background(RoundedRectangle(cornerRadius: 8).fill(Palette.field))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
-                        Button("Save key") {
-                            keyError.value = model.importKey(keyText.value) ? nil : "That doesn't look like a Pocket key."
-                            keyText.value = ""
-                        }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(keyText.value.isEmpty)
+                            .onSubmit(saveTyped)
+                        Button("Save key", action: saveTyped)
+                            .buttonStyle(SecondaryButtonStyle())
+                            .disabled(keyText.value.isEmpty)
                     }
-                    if let e = keyError.value { Text(e).foregroundStyle(Palette.warn) }
+                    if let e = model.keyError { Text(e).foregroundStyle(Palette.warn) }
                 }
-                step(1, "Find and connect", detail: connectDetail) {
+                step(2, "Find and connect", detail: connectDetail) {
                     Text(connectDetail)
+                    if model.ble.status == .keyRejected {
+                        Button("Paste key") { model.pasteKey() }
+                            .buttonStyle(SecondaryButtonStyle())
+                        if let e = model.keyError { Text(e).foregroundStyle(Palette.warn) }
+                    }
                 }
-                step(2, "Install Pocket Mic",
+                step(3, "Install Pocket Mic",
                      detail: "The virtual microphone your dictation app listens to. Installed\(PocketMicDriver.installedVersion.map { ", version \($0)" } ?? "").") {
                     Text(Distribution.appStore
                          ? "The virtual microphone your dictation app listens to. This version can't install it for you: it shows Pocket Mic and the folder it goes in, you drag it across, then restart your Mac."
@@ -45,12 +67,12 @@ struct SetupView: View {
                         .buttonStyle(PrimaryButtonStyle()).disabled(model.installing)
                     if let e = model.installError { Text(e).foregroundStyle(Palette.warn) }
                 }
-                step(3, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
+                step(4, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
                     Text("Open Pocket presses your dictation app's hotkey for you, which macOS only allows with Accessibility. Turn on Open Pocket in the list that opens.")
                     Button("Open System Settings") { Hotkey.openAccessibilitySettings() }
                         .buttonStyle(PrimaryButtonStyle())
                 }
-                step(4, "Choose your dictation app",
+                step(5, "Choose your dictation app",
                      detail: "OpenWhispr, Wispr Flow, Superwhisper or another app with a hotkey.") {
                     DictationAppSettings()
                 }
@@ -79,17 +101,23 @@ struct SetupView: View {
         switch model.ble.status {
         case .connected:
             return "\(model.ble.name ?? "Pocket") accepted the key\(model.ble.battery.map { " · \($0)%" } ?? "")\(model.ble.firmware.map { " · firmware \($0)" } ?? "")."
-        case .keyRejected: return "The Pocket rejected this key. It's paired with a different one."
+        case .keyRejected: return "The Pocket rejected this key: it's paired with a different one. Copy the key again in Open Pocket on your iPhone, then paste it here."
         case .noKey: return "Waiting for the key."
-        default: return "\(model.ble.status.label). Keep the Pocket nearby and awake, and disconnect it from other devices."
+        default: return "\(model.ble.status.label). Keep the Pocket nearby and awake. It connects to one device at a time: in Open Pocket on your iPhone, tap ⋯ › Disconnect on the recorder card."
         }
+    }
+
+    private func saveTyped() {
+        guard !keyText.value.isEmpty else { return }
+        model.importKey(keyText.value)
+        keyText.value = ""
     }
 
     @ViewBuilder
     private func step<Content: View>(_ i: Int, _ title: String, detail: String?, @ViewBuilder content: () -> Content) -> some View {
         let isDone = done[i]
         let isCurrent = i == current
-        let isLast = i == 4
+        let isLast = i == done.count - 1
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 0) {
                 ZStack {

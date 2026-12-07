@@ -12,6 +12,7 @@ enum Snapshots {
             ("1-dictate", .dictate, false, true),
             ("2-listening", .dictate, true, true),
             ("3-setup", .setup, false, false),
+            ("3b-setup-start", .setup, true, false),
             ("4-settings", .settings, false, true),
             ("5-recordings", .recordings, false, true),
             ("6-gestures", .gestures, false, true),
@@ -28,7 +29,9 @@ enum Snapshots {
             GestureRule(gesture: .swipe, location: nil, minConfidence: 0.6, action: .keys(nil), enabled: false),
         ]
         for (name, pane, listening, setupDone) in shots {
-            model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: setupDone, micInstalled: true)
+            // Setup with `listening` shows the first run: no key yet.
+            model.applyPreview(key: pane == .setup && listening ? nil : "RRABCDEFGHIJKLFE",
+                               accessibility: setupDone, micInstalled: true)
             model.pane = pane
             if pane == .recordings {
                 model.recordings.applyPreview(status: listening ? .signedOut : .ready,
@@ -38,11 +41,11 @@ enum Snapshots {
                 model.gestures.calibration.applyPreview(results: listening)
                 model.dictation.applyPreview(listening: false)
             } else {
-                model.dictation.applyPreview(listening: listening && pane != .recordings)
+                model.dictation.applyPreview(listening: listening && pane != .recordings && pane != .setup)
             }
             let view = ShellView()
                 .environmentObject(model)
-                .frame(width: 1280, height: pane == .settings ? 1180 : pane == .gestures ? 940 : 820)
+                .frame(width: 1280, height: pane == .settings ? 1180 : pane == .gestures || pane == .setup ? 940 : 820)
                 .environment(\.colorScheme, .light)
                 .environment(\.isSnapshot, true)
             let renderer = ImageRenderer(content: view)

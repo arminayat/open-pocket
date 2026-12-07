@@ -42,6 +42,10 @@ pocket key export | pbcopy    # on the Mac that has it
 pocket key import             # on the new Mac, then paste
 ```
 
+**Key from Open Pocket on iPhone:** Settings › Open Pocket for Mac → Copy key,
+then `pocket key import` and paste. Keys are 8–64 printable ASCII characters
+without spaces or `&` (the iPhone's account-derived keys can hold symbols).
+
 `pocket key show` confirms a key is there (masked). `POCKET_KEY=...` overrides
 the Keychain. Only one Mac can be connected to the Pocket at a time.
 

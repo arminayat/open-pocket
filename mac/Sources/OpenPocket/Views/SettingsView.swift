@@ -15,6 +15,9 @@ struct SettingsView: View {
                         HStack {
                             Chip(text: model.ble.status.label, tone: model.ble.status == .connected ? .green : .grey)
                             Spacer()
+                            Button("Paste new key") { model.pasteKey() }
+                                .buttonStyle(SecondaryButtonStyle(compact: true))
+                                .help("Copy the key in Open Pocket on your iPhone (Settings › Open Pocket for Mac), then click here.")
                             Button("Reconnect") { model.ble.reconnect(with: model.key) }
                                 .buttonStyle(SecondaryButtonStyle(compact: true))
                         }
@@ -22,6 +25,9 @@ struct SettingsView: View {
                         Text([model.ble.battery.map { "\($0)%" }, model.ble.firmware.map { "firmware \($0)" },
                               model.key.map { "key \(Keystore.masked($0))" }].compactMap { $0 }.joined(separator: " · "))
                             .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                        if let e = model.keyError {
+                            Text(e).font(.system(size: 13)).foregroundStyle(Palette.warn).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
                 .padding(14)

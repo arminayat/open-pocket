@@ -36,8 +36,10 @@ enum Keystore {
         return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
     }
 
+    /// Open Pocket on iPhone's rule: printable ASCII without `&`, which separates the login command
+    /// (`SK&<key>`). 8–64 long so keys made by `pocket pair` still fit.
     static func isValid(_ key: String) -> Bool {
-        (8...64).contains(key.count) && key.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+        (8...64).contains(key.count) && key.unicodeScalars.allSatisfy { (0x21...0x7E).contains($0.value) && $0 != "&" }
     }
 
     static func masked(_ key: String) -> String {

@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Button, Card, Spinner, useThemeColor } from 'heroui-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { ActionButton } from '@/components/action-button';
 import { AppText } from '@/components/screen';
 import { Sheet } from '@/components/sheet';
+import { useCopy } from '@/components/use-copy';
 import { useTranscription } from '@/contexts/transcription-context';
 import { getTranscriptionProvider } from '@/lib/transcription/providers';
 import { recordingKey, resumableJob } from '@/lib/transcription/state';
@@ -17,21 +17,6 @@ import type { LocalRecording } from '@/lib/pocket/types';
 const PREVIEW_LINES = 4;
 const LINE_HEIGHT = 24;
 const FADE_HEIGHT = 48;
-
-/** Copies text to the clipboard; the state reads Copied (or failed) for two seconds. */
-function useCopy(text: string) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  useEffect(() => {
-    if (state === 'idle') return;
-    const timer = setTimeout(() => setState('idle'), 2000);
-    return () => clearTimeout(timer);
-  }, [state]);
-  const copy = async () => {
-    try { await Clipboard.setStringAsync(text); setState('copied'); }
-    catch { setState('failed'); }
-  };
-  return { state, copy: () => void copy() };
-}
 
 /** The card's copy icon; it turns into a checkmark (or alert) after copying. */
 function CopyButton({ text }: { text: string }) {

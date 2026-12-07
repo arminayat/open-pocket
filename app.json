@@ -14,7 +14,7 @@
         "NSBluetoothAlwaysUsageDescription": "Open Pocket uses Bluetooth to connect to your Pocket recorder and download your recordings.",
         "NSLocalNetworkUsageDescription": "Open Pocket connects directly to your Pocket recorder to download recordings over Wi-Fi."
       },
-      "buildNumber": "6",
+      "buildNumber": "7",
       "config": {
         "usesNonExemptEncryption": false
       },

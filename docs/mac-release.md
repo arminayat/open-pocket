@@ -129,6 +129,12 @@ What to Test:
 > - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear, that a new one shows up after your iPhone uploads it, and that audio plays (it downloads first).
 > - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
 
+For the next Mac build (iPhone-first setup, not yet uploaded), replace the first bullet with:
+"In Setup, set up Open Pocket on your iPhone first (scan the QR code), then in its Settings › Open
+Pocket for Mac tap Copy key and click Paste key on the Mac. Allow Bluetooth and connect your
+Pocket." and in the review notes say the user pastes the key once, copied from Open Pocket on
+iPhone.
+
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
 > Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key, which the user enters once; it is stored in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and restarts the Mac. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.

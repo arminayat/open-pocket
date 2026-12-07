@@ -1,7 +1,7 @@
 # Folder structure
 
 - `src/app`: Expo Router screens and native tabs; each tab is a folder (`(tabs)/<tab>/_layout.tsx` stack + `index.tsx` screen; pushed pages such as `recordings/[id].tsx` live beside it).
-- `src/components`: common screens, error alert, playback, setup stepper, optional ChatGPT connection card, transcription/iCloud settings, transcript preview and sheet, read-only summary placeholder, editable recording notes, shared `Sheet` and `ActionButton`, tab stack.
+- `src/components`: common screens, error alert, playback, setup stepper, optional ChatGPT connection card, transcription/iCloud settings, transcript preview and sheet, read-only summary placeholder, editable recording notes, shared `Sheet` and `ActionButton`, tab stack, the Open Pocket for Mac key row and sheet (`mac-key.tsx`), and the shared `useCopy` clipboard hook (`use-copy.ts`).
 - `src/contexts`: theme, Pocket device/session state, independent ChatGPT/transcription/notes state, and iCloud composition of their durable data.
 - `src/lib/account`: OAuth/MCP lookup and pure response helpers.
 - `src/lib/chatgpt`: ChatGPT OAuth, account/session ownership, HTTP and pure validation helpers. `src/lib/oauth-session.ts` serializes the shared native sign-in session across providers.

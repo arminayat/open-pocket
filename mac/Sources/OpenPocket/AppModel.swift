@@ -13,6 +13,11 @@ final class AppModel: ObservableObject {
     let recordings = RecordingsStore(source: RecordingsStore.launchSource)
 
     @Published private(set) var key: String?
+    /// Why the last typed or pasted key wasn't saved.
+    @Published private(set) var keyError: String?
+    /// Setup's first step: the person says Open Pocket on iPhone is connected (or skips it).
+    /// Not saved; once a key is saved the step counts as done anyway.
+    @Published var iPhoneReady = false
     @Published private(set) var accessibility = Hotkey.isTrusted()
     @Published private(set) var micInstalled = PocketMicDriver.isLoaded
     @Published var installError: String?
@@ -22,7 +27,7 @@ final class AppModel: ObservableObject {
     var openMainWindow: (() -> Void)?
 
     /// Fills in sample state for `--snapshot` renders.
-    func applyPreview(key: String, accessibility: Bool, micInstalled: Bool) {
+    func applyPreview(key: String?, accessibility: Bool, micInstalled: Bool) {
         self.key = key
         self.accessibility = accessibility
         self.micInstalled = micInstalled
@@ -77,16 +82,40 @@ final class AppModel: ObservableObject {
     }
 
     var setupStepsLeft: Int {
-        [key != nil, ble.status == .connected || key == nil, micInstalled, accessibility, settings.shortcut != nil]
+        [key != nil || iPhoneReady, key != nil, ble.status == .connected || key == nil, micInstalled, accessibility, settings.shortcut != nil]
             .filter { !$0 }.count
     }
 
+    /// Saves a typed or pasted key and connects with it. Failures land in `keyError`.
     @discardableResult
-    func importKey(_ text: String) -> Bool {
-        guard Keystore.save(text) else { return false }
+    func importKey(_ text: String, invalid: String = "That doesn't look like a Pocket key.") -> Bool {
+        let candidate = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Keystore.isValid(candidate) else {
+            keyError = invalid
+            return false
+        }
+        guard Keystore.save(candidate) else {
+            keyError = "Couldn't save the key in this Mac's Keychain. Try again."
+            return false
+        }
+        keyError = nil
         key = Keystore.load()
         ble.reconnect(with: key)
         return true
+    }
+
+    /// Saves the key on the clipboard, where Universal Clipboard puts what Open Pocket on iPhone
+    /// copied, then clears the clipboard so the key doesn't stay there.
+    func pasteKey() {
+        let pasteboard = NSPasteboard.general
+        let copyAgain = "Tap Copy key in Open Pocket on your iPhone, then try again."
+        guard let text = pasteboard.string(forType: .string), !text.isEmpty else {
+            keyError = "The clipboard is empty. \(copyAgain)"
+            return
+        }
+        if importKey(text, invalid: "The clipboard doesn't hold a Pocket key. \(copyAgain)") {
+            pasteboard.clearContents()
+        }
     }
 
     func installMic() {
