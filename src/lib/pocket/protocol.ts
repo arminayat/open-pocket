@@ -3,14 +3,15 @@ import type { Recording } from './types';
 
 export const PRIMARY = {
   service: '001120a0-2233-4455-6677-889912345678',
-  write: '001120a3-2233-4455-6677-889912345678',
+  // The vendor app writes commands to a2 with response; a3 (write without response) also works.
+  write: ['001120a2-2233-4455-6677-889912345678', '001120a3-2233-4455-6677-889912345678'],
   notify: '001120a3-2233-4455-6677-889912345678',
   audioService: '001120a0-2233-4455-6677-889912345678',
   audio: '001120a1-2233-4455-6677-889912345678',
 };
-export const LEGACY = {
+export const LEGACY: typeof PRIMARY = {
   service: 'e49a3001-f69a-11e8-8eb2-f2801f1b9fd1',
-  write: 'e49a3002-f69a-11e8-8eb2-f2801f1b9fd1',
+  write: ['e49a3002-f69a-11e8-8eb2-f2801f1b9fd1'],
   notify: 'e49a3003-f69a-11e8-8eb2-f2801f1b9fd1',
   audioService: 'e49a25f8-f69a-11e8-8eb2-f2801f1b9fd1',
   audio: 'e49a28e1-f69a-11e8-8eb2-f2801f1b9fd1',

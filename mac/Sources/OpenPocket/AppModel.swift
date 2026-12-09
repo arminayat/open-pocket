@@ -132,7 +132,7 @@ final class AppModel: ObservableObject {
 
     var iconState: IconState {
         if dictation.phase != .idle { return .listening }
-        if !setupComplete || ble.status == .keyRejected { return .attention }
+        if !setupComplete || ble.status == .keyRejected || ble.status == .notAnswering { return .attention }
         if ble.mode == .call && !gestures.isActive { return .attention }
         return ble.status == .connected ? .connected : .disconnected
     }

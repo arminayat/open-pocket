@@ -5,6 +5,10 @@ import { delay } from './inbox';
 import { cancelledError, disconnectedError, PocketError, validateDeviceKey, validateDirectories, validateListing } from './protocol';
 import type { DiagnosticLogger, PocketClient, Recording } from './types';
 
+const LOGIN_TIMEOUT_MS = 6000;
+const LOGIN_ATTEMPTS = 3;
+const SILENT_LOGIN = new Set(['timeout', 'stalled', 'disconnected']);
+
 export function createPocketClient(log: DiagnosticLogger): PocketClient {
   const connection = new PocketConnection(log);
   let busy = false;
@@ -20,6 +24,31 @@ export function createPocketClient(log: DiagnosticLogger): PocketClient {
   // Optional info requests may go unanswered, but a stalled write means the link is unusable.
   const optional = (request: Promise<string>, fallback: string) =>
     request.catch(error => { if (error instanceof PocketError && error.code === 'stalled') throw error; return fallback; });
+  // A new link sometimes goes silent before the login reply (Pocket Libre PROTOCOL.md).
+  // The vendor app recovers by reconnecting, so a silent login is retried on a fresh link.
+  const login = async (id: string, key: string): Promise<number> => {
+    for (let attempt = 1; ; attempt++) {
+      await connection.connect(id);
+      const session = connection.session();
+      try {
+        log('authenticate', 'Checking the account key with the recorder.', { attempt });
+        const result = await connection.request(`SK&${key}`, 'SK', LOGIN_TIMEOUT_MS);
+        if (result !== 'OK') throw new PocketError('authentication', 'Pocket rejected this key. Use the account that activated this recorder, or provide its existing device key.');
+        return session;
+      } catch (error) {
+        // A user disconnect invalidates the session; only the recorder's silence is retried.
+        const superseded = !connection.isCurrent(session);
+        await connection.disconnectIfCurrent(session);
+        const silent = error instanceof PocketError && SILENT_LOGIN.has(error.code);
+        if (superseded || !silent) throw error;
+        log('authenticate', 'Pocket did not answer the login; reconnecting.', { attempt });
+        if (attempt >= LOGIN_ATTEMPTS) throw new PocketError('timeout', "Pocket isn't answering. Quit the official Pocket app, wake Pocket, keep it close, and retry.");
+        const idle = connection.session();
+        await delay(1000);
+        if (!connection.isCurrent(idle)) throw disconnectedError();
+      }
+    }
+  };
   const requireConnection = () => { if (!authenticated || !connection.isConnected()) throw disconnectedError(); };
   return {
     scan: callback => connection.scan(callback),
@@ -27,12 +56,9 @@ export function createPocketClient(log: DiagnosticLogger): PocketClient {
     connect: (device, key) => exclusive(async () => {
       validateDeviceKey(key);
       authenticated = false;
-      await connection.connect(device.id);
-      const session = connection.session();
+      let session = 0;
       try {
-        log('authenticate', 'Checking the account key with the recorder.');
-        const result = await connection.request(`SK&${key}`, 'SK', 12000);
-        if (result !== 'OK') throw new PocketError('authentication', 'Pocket rejected this key. Use the account that activated this recorder, or provide its existing device key.');
+        session = await login(device.id, key);
         authenticated = true;
         log('authenticated', 'Pocket acknowledged authentication.');
         const batteryValue = await optional(connection.request('BAT', 'BAT', 5000), '');

@@ -19,6 +19,7 @@ export class PocketConnection {
   inbox = new ResponseInbox();
   private device: Device | null = null;
   private channel: typeof PRIMARY = PRIMARY;
+  private writeUuid = PRIMARY.write[0];
   private withoutResponse = true;
   private commandSubscription: Subscription | null = null;
   private disconnectSubscription: Subscription | null = null;
@@ -145,11 +146,14 @@ export class PocketConnection {
       this.lifecycle.assertCurrent(generation);
       const audio = candidate.service === candidate.audioService ? controls : await device.characteristicsForService(candidate.audioService);
       this.lifecycle.assertCurrent(generation);
-      const writer = controls.find(c => c.uuid.toLowerCase() === candidate.write && (c.isWritableWithoutResponse || c.isWritableWithResponse));
+      const writer = candidate.write
+        .map(uuid => controls.find(c => c.uuid.toLowerCase() === uuid && (c.isWritableWithoutResponse || c.isWritableWithResponse)))
+        .find(c => c !== undefined);
       const reader = controls.find(c => c.uuid.toLowerCase() === candidate.notify && (c.isNotifiable || c.isIndicatable));
       const audioReader = audio.find(c => c.uuid.toLowerCase() === candidate.audio && (c.isNotifiable || c.isIndicatable));
       if (writer && reader && audioReader) {
         this.channel = candidate;
+        this.writeUuid = writer.uuid.toLowerCase();
         // Acknowledged writes don't depend on CoreBluetooth's write-without-response ready
         // signal, which can stay false and leave unacknowledged writes pending forever.
         this.withoutResponse = writer.isWritableWithoutResponse && !writer.isWritableWithResponse;
@@ -167,8 +171,8 @@ export class PocketConnection {
       const mark = this.inbox.mark();
       const value = fromByteArray(Uint8Array.from(`APP&${command}`, c => c.charCodeAt(0)));
       const write = this.withoutResponse
-        ? this.device.writeCharacteristicWithoutResponseForService(this.channel.service, this.channel.write, value)
-        : this.device.writeCharacteristicWithResponseForService(this.channel.service, this.channel.write, value);
+        ? this.device.writeCharacteristicWithoutResponseForService(this.channel.service, this.writeUuid, value)
+        : this.device.writeCharacteristicWithResponseForService(this.channel.service, this.writeUuid, value);
       await deadline(write, 5000, () => new PocketError('stalled', 'Pocket stopped accepting commands. Wake it, close the official app, and reconnect.'));
       this.lifecycle.assertCurrent(generation);
       return mark;
@@ -213,6 +217,7 @@ export class PocketConnection {
     await this.releaseConnection();
   }
   session(): number { return this.lifecycle.capture(); }
+  isCurrent(generation: number): boolean { return this.lifecycle.current(generation); }
   async disconnectIfCurrent(generation: number): Promise<void> {
     if (this.lifecycle.current(generation)) await this.disconnect();
   }

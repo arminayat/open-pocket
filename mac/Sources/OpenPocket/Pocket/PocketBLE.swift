@@ -11,11 +11,12 @@ enum Finish {
     }
 }
 
-/// Bluetooth link to the Pocket. Uses only the documented command (001120a3) and
+/// Bluetooth link to the Pocket. Uses only the documented command (001120a2/a3) and
 /// audio (001120a1) characteristics; never subscribes to the vendor's other services.
+/// Commands go to 001120a2 with response, like the vendor app, else to 001120a3.
 final class PocketBLE: NSObject, ObservableObject {
     enum Status: Equatable {
-        case bluetoothOff, unauthorized, noKey, searching, connecting, connected, keyRejected
+        case bluetoothOff, unauthorized, noKey, searching, connecting, connected, keyRejected, notAnswering
 
         var label: String {
             switch self {
@@ -26,6 +27,7 @@ final class PocketBLE: NSObject, ObservableObject {
             case .connecting: return "Connecting"
             case .connected: return "Connected"
             case .keyRejected: return "Pocket rejected the key"
+            case .notAnswering: return "Pocket isn't answering. Quit the official Pocket app"
             }
         }
     }
@@ -42,12 +44,19 @@ final class PocketBLE: NSObject, ObservableObject {
     var onAudio: ((Data) -> Void)?
 
     static let cmdUUID = CBUUID(string: "001120A3-2233-4455-6677-889912345678")
+    static let writeUUID = CBUUID(string: "001120A2-2233-4455-6677-889912345678")
+    /// A new link sometimes goes silent before the login reply (Pocket Libre PROTOCOL.md);
+    /// the vendor app recovers by reconnecting, so we do too.
+    private static let loginTimeout: TimeInterval = 6
     static let audioUUID = CBUUID(string: "001120A1-2233-4455-6677-889912345678")
     private static let savedPeripheral = "pocketPeripheral"
 
     private var central: CBCentralManager?
     private var peripheral: CBPeripheral?
     private var cmdChar: CBCharacteristic?
+    private var writeChar: CBCharacteristic?
+    private var loginTimer: DispatchWorkItem?
+    private var silentLogins = 0
     private var audioChar: CBCharacteristic?
     private var key: String?
     private var retry: DispatchWorkItem?
@@ -62,12 +71,18 @@ final class PocketBLE: NSObject, ObservableObject {
 
     func reconnect(with newKey: String?) {
         drop()
+        status = .searching
         start(key: newKey)
     }
 
     func send(_ command: String) {
-        guard let p = peripheral, let c = cmdChar else { return }
-        p.writeValue(Data("APP&\(command)".utf8), for: c, type: .withoutResponse)
+        guard let p = peripheral else { return }
+        let data = Data("APP&\(command)".utf8)
+        if let w = writeChar {
+            p.writeValue(data, for: w, type: w.properties.contains(.write) ? .withResponse : .withoutResponse)
+        } else if let c = cmdChar {
+            p.writeValue(data, for: c, type: .withoutResponse)
+        }
     }
 
     func stopRecording() { send("STO") }
@@ -84,7 +99,7 @@ final class PocketBLE: NSObject, ObservableObject {
         retry?.cancel()
         guard let key, !key.isEmpty else { status = .noKey; return }
         if let p = peripheral, p.state == .connected || p.state == .connecting { return }
-        status = .searching
+        if status != .notAnswering { status = .searching }
         guard let central else { return }
         if let s = UserDefaults.standard.string(forKey: Self.savedPeripheral),
            let id = UUID(uuidString: s),
@@ -97,18 +112,35 @@ final class PocketBLE: NSObject, ObservableObject {
     private func connect(_ p: CBPeripheral) {
         peripheral = p
         p.delegate = self
-        status = .connecting
+        if status != .notAnswering { status = .connecting }
         central?.connect(p, options: nil)
     }
 
     private func drop() {
         retry?.cancel()
+        loginTimer?.cancel()
+        silentLogins = 0
         batteryTimer?.invalidate()
         central?.stopScan()
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
         peripheral = nil
         cmdChar = nil
+        writeChar = nil
         audioChar = nil
+    }
+
+    private func sendLogin(_ key: String) {
+        send("SK&\(key)")
+        loginTimer?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let p = self.peripheral else { return }
+            self.silentLogins += 1
+            log.error("no login reply (attempt \(self.silentLogins, privacy: .public)); reconnecting")
+            if self.silentLogins >= 2 { self.status = .notAnswering }
+            self.central?.cancelPeripheralConnection(p)
+        }
+        loginTimer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.loginTimeout, execute: work)
     }
 
     private func scheduleRetry(after seconds: Double) {
@@ -122,6 +154,8 @@ final class PocketBLE: NSObject, ObservableObject {
 
     private func handle(_ text: String) {
         if text.hasPrefix("MCU&SK&") {
+            loginTimer?.cancel()
+            silentLogins = 0
             if text.hasSuffix("OK") {
                 status = .connected
                 log.info("logged in to \(self.name ?? "Pocket", privacy: .public)")
@@ -178,13 +212,15 @@ extension PocketBLE: CBCentralManagerDelegate {
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         log.error("connect failed: \(error?.localizedDescription ?? "", privacy: .public)")
         peripheral = nil
-        status = .searching
+        if status != .notAnswering { status = .searching }
         scheduleRetry(after: 2)
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         log.info("disconnected")
+        loginTimer?.cancel()
         cmdChar = nil
+        writeChar = nil
         audioChar = nil
         batteryTimer?.invalidate()
         peripheral = nil
@@ -192,7 +228,7 @@ extension PocketBLE: CBCentralManagerDelegate {
         if status == .keyRejected {
             scheduleRetry(after: 30)
         } else {
-            status = .searching
+            if status != .notAnswering { status = .searching }
             scheduleRetry(after: 2)
         }
     }
@@ -200,7 +236,7 @@ extension PocketBLE: CBCentralManagerDelegate {
 
 extension PocketBLE: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
-        for s in p.services ?? [] { p.discoverCharacteristics([Self.cmdUUID, Self.audioUUID], for: s) }
+        for s in p.services ?? [] { p.discoverCharacteristics([Self.cmdUUID, Self.writeUUID, Self.audioUUID], for: s) }
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
@@ -208,6 +244,8 @@ extension PocketBLE: CBPeripheralDelegate {
             if ch.uuid == Self.cmdUUID {
                 cmdChar = ch
                 p.setNotifyValue(true, for: ch)
+            } else if ch.uuid == Self.writeUUID, !ch.properties.isDisjoint(with: [.write, .writeWithoutResponse]) {
+                writeChar = ch
             } else if ch.uuid == Self.audioUUID {
                 audioChar = ch
             }
@@ -215,7 +253,7 @@ extension PocketBLE: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {
-        if ch.uuid == Self.cmdUUID, ch.isNotifying, let key { send("SK&\(key)") }
+        if ch.uuid == Self.cmdUUID, ch.isNotifying, let key { sendLogin(key) }
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
