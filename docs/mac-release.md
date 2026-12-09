@@ -130,6 +130,14 @@ review notes' Mac paragraph names the Terminal command (both read back), and it 
 202612071201 was still Waiting for Beta Review, so it is submitted once that review ends; Beta users
 get it only after approval.
 
+2026-12-09: from `main` at `df9b2f1` (silent-login reconnect after 6 s, "Pocket isn't answering"
+status, commands written to `001120a2` with response like the vendor app), `mac/testflight.sh`
+uploaded **0.1.0 (202612091944)**. Apple processed it (VALID). Through the API its What to Test was set
+to the connection-fix text (read back) and it was added to **Beta users**; the internal group "Me" has
+it. Its Beta App Review submission was refused with `ANOTHER_BUILD_IN_REVIEW` (202612071201 still In
+Beta Review), so 202612071517 and this build still wait to be submitted. Not verified: the build with
+a real Pocket.
+
 ### TestFlight copy
 
 In use since build 202612071517. 202612071201 had the Pocket Mic bullet "Install Pocket Mic: press

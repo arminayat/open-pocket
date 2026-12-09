@@ -100,8 +100,11 @@ loudness, sharpness and rhythm, and is new in this port.
 
 ## Notes
 
-- Bluetooth uses only the documented command (`001120a3…`) and audio
-  (`001120a1…`) characteristics. Never subscribe to the vendor's other
+- Bluetooth uses only the documented command (`001120a2…` for writes, with
+  response like the vendor app, else `001120a3…`; replies on `001120a3…`) and audio
+  (`001120a1…`) characteristics. A login that gets no reply within 6 s is dropped
+  and reconnected (a new link sometimes goes silent, per Pocket Libre's
+  PROTOCOL.md); after two silent logins the status says the Pocket isn't answering. Never subscribe to the vendor's other
   services: that turned the LED magenta and dropped the link.
 - The Command Line Tools SDK lacks the SwiftUI macro plugin, so `@State` isn't
   available. Views hold a `Box` in `@StateObject` instead.
