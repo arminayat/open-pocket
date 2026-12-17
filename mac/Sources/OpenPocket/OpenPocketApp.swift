@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.dictation.releaseHotkey()
         InputSwitch.release()
     }
 

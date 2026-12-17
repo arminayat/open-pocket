@@ -83,15 +83,21 @@ struct ShortcutRecorder: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help("Press a shortcut or tap and release either Option key. Esc cancels.")
         .accessibilityLabel("Dictation hotkey, \(shortcut?.display ?? "not set")")
         .onDisappear(perform: stop)
     }
 
     private func start() {
         recording.value = true
-        monitor.value = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { stop(); return nil }
-            if let s = Shortcut(event: event) { shortcut = s; stop(); return nil }
+        var capture = ShortcutCapture()
+        monitor.value = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
+            if event.type == .keyDown && event.keyCode == 53 { stop(); return nil }
+            if let recorded = capture.record(event) {
+                shortcut = recorded
+                stop()
+                return event.type == .flagsChanged ? event : nil
+            }
             return event
         }
     }

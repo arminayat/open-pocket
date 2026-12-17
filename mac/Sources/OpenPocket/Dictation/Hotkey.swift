@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Carbon.HIToolbox
 
 struct Shortcut: Codable, Equatable {
     var keyCode: UInt16
@@ -12,8 +13,17 @@ struct Shortcut: Codable, Equatable {
         modifiers: CGEventFlags([.maskCommand, .maskShift]).rawValue,
         display: "⌘⇧.")
 
+    static func optionKey(_ code: UInt16) -> Shortcut? {
+        switch Int(code) {
+        case kVK_Option: return Shortcut(keyCode: code, modifiers: 0, display: "Left Option")
+        case kVK_RightOption: return Shortcut(keyCode: code, modifiers: 0, display: "Right Option")
+        default: return nil
+        }
+    }
+
     /// From a key press captured in the shortcut recorder.
     init?(event: NSEvent) {
+        guard event.type == .keyDown else { return nil }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard !flags.isEmpty || event.keyCode >= 96 /* F-keys */ else { return nil }
         var cg = CGEventFlags()
@@ -40,6 +50,26 @@ struct Shortcut: Codable, Equatable {
     ]
 }
 
+/// One recording attempt. Wait for Option-up so Option+key still records the chord.
+struct ShortcutCapture {
+    private var pendingOption: Shortcut?
+
+    mutating func record(_ event: NSEvent) -> Shortcut? {
+        let pending = pendingOption
+        pendingOption = nil
+        guard event.type == .flagsChanged else { return Shortcut(event: event) }
+        guard let option = Shortcut.optionKey(event.keyCode) else { return nil }
+
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control, .function])
+        if flags == .option && pending == nil {
+            pendingOption = option
+        } else if flags.isEmpty && pending == option {
+            return option
+        }
+        return nil
+    }
+}
+
 enum HotkeyStyle: String, Codable, CaseIterable, Identifiable {
     case toggle, hold
     var id: String { rawValue }
@@ -60,11 +90,19 @@ enum Hotkey {
         }
     }
 
-    private static func post(_ s: Shortcut, down: Bool) {
+    static func keyboardEvent(_ s: Shortcut, down: Bool) -> CGEvent? {
         let source = CGEventSource(stateID: .hidSystemState)
-        guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(s.keyCode), keyDown: down) else { return }
-        event.flags = CGEventFlags(rawValue: s.modifiers)
-        event.post(tap: .cghidEventTap)
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: s.keyCode, keyDown: down) else { return nil }
+        // Core Graphics creates flagsChanged with the correct side bit on press and clears
+        // it on release. Overwriting those flags would turn both events into releases.
+        if event.type != .flagsChanged {
+            event.flags = CGEventFlags(rawValue: s.modifiers)
+        }
+        return event
+    }
+
+    private static func post(_ s: Shortcut, down: Bool) {
+        keyboardEvent(s, down: down)?.post(tap: .cghidEventTap)
     }
 
     static func begin(_ s: Shortcut, style: HotkeyStyle) {

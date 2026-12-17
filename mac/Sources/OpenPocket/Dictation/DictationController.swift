@@ -24,6 +24,8 @@ final class DictationController: ObservableObject {
     private var buffered: [Data] = []
     private var decoder: MP3Decoder?
     private var player: PocketMicPlayer?
+    // A settings change during dictation must not strand the key we pressed.
+    private var activeHotkey: (shortcut: Shortcut, style: HotkeyStyle)?
     private var startTask: Task<Void, Never>?
     private var finishing = false
 
@@ -98,6 +100,7 @@ final class DictationController: ObservableObject {
         startTask = Task { @MainActor in
             InputSwitch.engage(mic)
             await sleep(ms: Self.settleMs)
+            self.activeHotkey = (shortcut, style)
             Hotkey.begin(shortcut, style: style)
             await sleep(ms: Self.micOpenMs)
             self.startPlayback(into: mic)
@@ -139,7 +142,7 @@ final class DictationController: ObservableObject {
         talking = false
         live = false
         await player?.drain(timeout: 5)
-        if let shortcut = settings.shortcut { Hotkey.end(shortcut, style: settings.style) }
+        releaseHotkey()
         await sleep(ms: 300)
         player?.stop()
         player = nil
@@ -151,6 +154,12 @@ final class DictationController: ObservableObject {
         startedAt = nil
         levels = Array(repeating: 0, count: levels.count)
         finishing = false
+    }
+
+    func releaseHotkey() {
+        guard let activeHotkey else { return }
+        self.activeHotkey = nil
+        Hotkey.end(activeHotkey.shortcut, style: activeHotkey.style)
     }
 
     /// Debug: play an MP3 file through the same path in live-sized chunks, with no hotkey.

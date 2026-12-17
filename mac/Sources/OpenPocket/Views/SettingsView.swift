@@ -37,7 +37,7 @@ struct SettingsView: View {
                 Row(title: "Dictation app", detail: "Transcribes your voice. Open Pocket only hands it the audio.") {
                     DictationAppMenu()
                 }
-                Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.name). Click, then press the keys.") {
+                Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.name). Click, then press the shortcut or tap either Option key.") {
                     ShortcutRecorder(shortcut: Binding(get: { model.settings.shortcut }, set: { model.settings.shortcut = $0 }))
                 }
                 Row(title: "Hotkey style", detail: "Your Pocket presses stay the same either way.") {
