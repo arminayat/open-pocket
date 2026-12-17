@@ -51,7 +51,7 @@ For dictation, use macOS 14 or later and install a dictation app such as OpenWhi
 1. **Start on iPhone.** Finish [iPhone setup](#set-up-your-iphone). Install the Mac app from the same TestFlight invitation. In **Set up**, click **My iPhone is connected**.
 2. **Transfer the device key.** On iPhone, open **Settings → Open Pocket for Mac → Copy key**. On Mac, click **Paste key** if Universal Clipboard is available. Otherwise reveal the key privately on your phone, type it on the Mac and click **Save key**. Anyone with this key can connect to your recorder.
 3. **Hand off Bluetooth.** In the iPhone app’s **Settings**, tap **⋯ → Disconnect** on the recorder card. Allow Bluetooth on the Mac, wake Pocket and wait for **Find and connect** to turn green.
-4. **Install Pocket Mic.** Click **Show Pocket Mic in Finder**. Copy the selected `Pocket Mic.driver` with **⌘C**, switch to the **HAL** folder that opened and paste with **⌘V**. Approve the copy with your Mac administrator password. **Dragging can create a Finder alias** that macOS can’t load. When you’re off any calls, run `sudo killall coreaudiod` in Terminal. Sound briefly cuts out as the drivers reload. Wait for the green check or use the [step 4 repair guide](mac/README.md#repair-step-4).
+4. **Install Pocket Mic.** When you’re off any calls, choose **Copy agent prompt** and paste it into an agent that can run commands on your Mac. Or choose **Copy command & open Terminal**, press **⌘V**, then Return. Approve the macOS dialog yourself. Audio pauses briefly and step 4 turns green when the driver loads. [See the setup screen and instructions for older builds](mac/README.md#install-pocket-mic).
 5. **Allow Accessibility.** Click **Open System Settings** and enable **Open Pocket** under **Privacy & Security → Accessibility** so it can press your dictation hotkey.
 6. **Match the hotkey.** Choose your dictation app, shortcut and hotkey style in Open Pocket. Set the dictation app’s microphone to **System default**. Open Pocket switches to Pocket Mic while you speak and restores your usual input afterward.
 
@@ -100,7 +100,7 @@ Each recording has a folder with the MP3, metadata and any saved transcripts, su
 | Pocket doesn’t answer | Close the official app, disconnect the other device, wake the recorder and retry. On iPhone use **Settings → ⋯ → Reconnect**. |
 | Pocket sign-in fails | Under **Advanced connection**, try **Personal API key** from Pocket’s **Settings → Developer → API Keys**, or **Device key** if you already have the 16-character key. The Mac needs the device key. If it’s rejected, copy it again from iPhone and use **Settings → Recorder → Paste new key** on Mac. |
 | **Open Pocket for Mac** is missing on iPhone | Connect and verify the recorder first. The row appears under the recorder card after Pocket accepts your key. |
-| Step 4 stays gray after a restart | Check the driver’s **Kind** in Finder. An alias survives restarts. [Replace the alias and check the input](mac/README.md#repair-step-4). |
+| Step 4 stays gray after a restart | A Finder alias survives restarts. The [Pocket Mic installer](mac/README.md#repair-step-4) can replace it and check the device. |
 | The button starts recording but no text appears | Check **Normal** mode, Accessibility, the hotkey style and **System default** input. [Test dictation](mac/README.md#test-dictation). |
 | Mac Recordings is empty | Use the TestFlight build, check both Apple Accounts and open the info button beside **iCloud sync** on iPhone to run **Sync now**. |
 

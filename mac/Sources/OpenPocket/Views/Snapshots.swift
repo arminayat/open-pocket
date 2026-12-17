@@ -13,6 +13,7 @@ enum Snapshots {
             ("2-listening", .dictate, true, true),
             ("3-setup", .setup, false, false),
             ("3b-setup-start", .setup, true, false),
+            ("3c-pocket-mic", .setup, false, false),
             ("4-settings", .settings, false, true),
             ("5-recordings", .recordings, false, true),
             ("6-gestures", .gestures, false, true),
@@ -31,7 +32,7 @@ enum Snapshots {
         for (name, pane, listening, setupDone) in shots {
             // Setup with `listening` shows the first run: no key yet.
             model.applyPreview(key: pane == .setup && listening ? nil : "RRABCDEFGHIJKLFE",
-                               accessibility: setupDone, micInstalled: true)
+                               accessibility: setupDone, micInstalled: name != "3c-pocket-mic")
             model.pane = pane
             if pane == .recordings {
                 model.recordings.applyPreview(status: listening ? .signedOut : .ready,

@@ -6,7 +6,7 @@ Use your Pocket as a microphone for dictation, tap it to run shortcuts, or liste
 
 | macOS 14 or later | TestFlight | Local or Developer ID build |
 | --- | --- | --- |
-| Pocket Mic | Copy in Finder, then reload audio | Click **Install Pocket Mic** and approve the administrator prompt |
+| Pocket Mic | Agent prompt or one Terminal command | Click **Install Pocket Mic** and approve the administrator prompt |
 | Recordings from iCloud | Read-only access | Unavailable |
 | Gestures | Hotkeys, media keys, apps and Shortcuts | Also supports shell commands |
 
@@ -24,29 +24,39 @@ Already have a device key from the [CLI](../cli/README.md#the-session-key)? You 
 
 Pocket Mic is the virtual microphone that carries the recorder’s audio to your dictation app. You need administrator access. Wait until you’re off any calls, since reloading Core Audio interrupts sound briefly.
 
-For a **local or Developer ID build**, click **Install Pocket Mic** in Set up and approve the prompt. For **TestFlight**, follow these steps.
+For a **local or Developer ID build**, click **Install Pocket Mic** in Set up and approve the prompt.
 
-1. Click **Show Pocket Mic in Finder**. Finder opens the destination folder and selects `Pocket Mic.driver` inside the app.
-2. **Copy the selected driver with ⌘C.** Dragging can leave a Finder alias, even if the driver name looks right.
-3. Switch to the **HAL** window, press **⌘V** and approve the copy. If you lose the window, press **⇧⌘G** in Finder and enter `/Library/Audio/Plug-Ins/HAL/`. If an item with that name already exists, [check its kind first](#repair-step-4).
-4. Open Terminal and run the following command. Press Return, type your Mac administrator password and press Return again. Terminal hides the characters as you type.
+In **TestFlight**, pick either method in step 4. If you see **Show Pocket Mic in Finder** instead, follow the [older build instructions](#older-builds).
 
-   ```sh
-   sudo killall coreaudiod
-   ```
+- **Copy agent prompt** — Paste the prompt into an agent with permission to run local commands. It asks the agent to run the bundled installer, check the device and explain any error. Never paste your administrator password or recorder key into chat.
+- **Copy command & open Terminal** — Press **⌘V**, then Return in Terminal. **View command** shows exactly what will run.
 
-5. Wait a few seconds. **System Settings → Sound → Input** should list **Pocket Mic**, and **Install Pocket Mic** should have a green check. You can leave your usual microphone selected.
+Approve the macOS administrator dialog yourself. The installer checks for a working device first. If installation is needed, it verifies the signature of the bundled driver, backs up an existing Pocket Mic driver or Finder alias, installs the copy and reloads Core Audio. No Finder drag or reboot is needed.
+
+![Step 4 with the agent prompt and Terminal options](../docs/images/mac-pocket-mic.png)
 
 ## Repair step 4
 
-If step 4 stays gray after a restart, first check what Finder put in the system folder. Restarting Core Audio only reloads drivers that are already installed.
+If step 4 stays gray, use **Settings → General → Pocket Mic → Setup help**. The installer can repair a Finder alias left by a previous build. It stops if it finds an unexpected file or symbolic link. Leave that item in place and include the error in your feedback.
 
-1. In Finder press **⇧⌘G** and open `/Library/Audio/Plug-Ins/HAL/`.
-2. Select **Pocket Mic.driver** and press **⌘I** for **Get Info**. Check **Kind** without opening the item.
+For a read-only check, expand **View command** and append ` --check` to the command in Terminal. A working installation reports that Pocket Mic is ready for input and output. Confirm that **System Settings → Sound → Input** lists **Pocket Mic**. Keep your usual input selected. [Test dictation](#test-dictation) separately.
 
-   - **Alias** — Move only that alias out of HAL, for example to your Desktop. Leave the original inside Open Pocket and all other audio drivers in place. [Copy the driver again](#install-pocket-mic) with **⌘C** and **⌘V**, then reload Core Audio.
-   - **Missing** — Return to **Show Pocket Mic in Finder** and [install the driver](#install-pocket-mic).
-   - **Already a driver** — If you haven’t reloaded audio since the copy, do so once. Check **Sound → Input**. If Pocket Mic appears there, reopen Open Pocket and check **Set up** again.
+### Older builds
+
+If your build only offers **Show Pocket Mic in Finder**, first check TestFlight for an update. If you still need the old setup, the following prompt works with a local agent even when the app lacks the installer.
+
+```text
+Help me install Pocket Mic for the TestFlight version of Open Pocket on this Mac.
+Check whether Pocket Mic already has working input and output channels. If so, leave it alone.
+Otherwise verify the signed Pocket Mic.driver inside Open Pocket.app/Contents/Resources.
+Back up any Finder alias at /Library/Audio/Plug-Ins/HAL/Pocket Mic.driver and copy the real
+driver bundle there with root:wheel ownership. Stop if anything unexpected is in the way.
+Warn me before restarting Core Audio. Let me authorize changes directly on my Mac.
+Never ask for passwords or the recorder key in chat. Leave other drivers and settings alone.
+Verify Pocket Mic in system_profiler SPAudioDataType and report what you could confirm.
+```
+
+For manual setup, click **Show Pocket Mic in Finder**, select the bundled driver and press **⌘C**. In the HAL folder, check any existing **Pocket Mic.driver** with **⌘I**. If its kind is **Alias**, move only the alias to your Desktop. Paste the actual driver with **⌘V** into the empty destination and approve the copy. Then run `sudo killall coreaudiod` in Terminal. This command alone cannot fix an alias.
 
 To check both the installed bundle and the device from Terminal, run these read-only commands.
 
@@ -112,6 +122,8 @@ mkdir -p mac/build
 xcrun swiftc mac/Sources/OpenPocket/Dictation/Hotkey.swift mac/Tests/HotkeyChecks.swift -o mac/build/hotkey-checks
 mac/build/hotkey-checks
 ```
+
+Run `bash mac/Tests/PocketMicChecks.sh` with the signed TestFlight app in Applications to test a clean install, replacement, Finder alias repair and refusal cases in a temporary directory. The test substitutes the system destination and skips authorization, ownership changes and the audio restart.
 
 For the app checks below, build the local app first and supply your own sample files where needed.
 

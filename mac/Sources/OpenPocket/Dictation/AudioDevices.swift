@@ -46,15 +46,16 @@ enum AudioDevices {
         return UnsafeMutableAudioBufferListPointer(list).reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
-    static func find(name: String, input: Bool) -> AudioDeviceID? {
-        allIDs().first { self.name($0) == name && channelCount($0, input: input) > 0 }
-    }
-
     static func device(uid: String) -> AudioDeviceID? {
         allIDs().first { self.uid($0) == uid }
     }
 
-    static var pocketMic: AudioDeviceID? { find(name: pocketMicName, input: true) }
+    static var pocketMic: AudioDeviceID? {
+        // Dictation writes to the driver’s output and the other app reads its input.
+        guard let id = device(uid: "heypocket.PocketMic"),
+              channelCount(id, input: true) > 0, channelCount(id, input: false) > 0 else { return nil }
+        return id
+    }
 
     static var defaultInput: AudioDeviceID? {
         var addr = address(kAudioHardwarePropertyDefaultInputDevice)

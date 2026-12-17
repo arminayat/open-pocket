@@ -39,6 +39,10 @@ cp -R "$DRIVER" "$APP/Contents/Resources/"
 cp Resources/AppIcon.icns Resources/Fonts/InstrumentSerif-Regular.ttf Resources/Fonts/OFL.txt \
   Resources/location-samples-default.json "$APP/Contents/Resources/"
 
+if [[ "${APP_STORE:-}" == 1 ]]; then
+  cp Resources/install-pocket-mic.sh "$APP/Contents/Resources/"
+fi
+
 if [[ "$IDENTITY" == - ]]; then
   SIGN=(--force --sign -)
 else

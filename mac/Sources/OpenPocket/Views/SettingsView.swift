@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
 
+    @StateObject private var showMicHelp = Box(false)
+
     var body: some View {
         Page(maxWidth: 820) {
             PageHeader(title: "Settings")
@@ -74,10 +76,27 @@ struct SettingsView: View {
                 Row(title: "Show in the Dock", detail: "The menu-bar icon always opens this window.") {
                     Switch(isOn: Binding(get: { model.settings.showInDock }, set: { model.settings.showInDock = $0 }), label: "Show in the Dock")
                 }
-                Row(title: "Pocket Mic", detail: (model.micInstalled ? "Virtual microphone · \(PocketMicDriver.installedVersion ?? "") · installed" : "Virtual microphone · not installed")
-                    + (Distribution.appStore ? ". After dragging it into the HAL folder, run \(PocketMicManualInstall.command) in Terminal." : "")) {
-                    Button(Distribution.appStore ? "Show in Finder" : model.micInstalled ? "Reinstall" : "Install") { model.installMic() }
-                        .buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.installing)
+                Row(title: "Pocket Mic", detail: model.micInstalled
+                    ? "Virtual microphone · ready" + (PocketMicDriver.installedVersion.map { " · \($0)" } ?? "")
+                    : "Virtual microphone · not detected") {
+                    if Distribution.appStore {
+                        Button("Setup help") { showMicHelp.value = true }
+                            .buttonStyle(SecondaryButtonStyle(compact: true))
+                            .sheet(isPresented: $showMicHelp.value) {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    Text("Pocket Mic").font(Typeface.serif(26))
+                                    PocketMicSetup()
+                                    HStack {
+                                        Spacer()
+                                        Button("Done") { showMicHelp.value = false }.keyboardShortcut(.defaultAction)
+                                    }
+                                }
+                                .padding(24).frame(width: 560)
+                            }
+                    } else {
+                        Button(model.micInstalled ? "Reinstall" : "Install") { model.installMic() }
+                            .buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.installing)
+                    }
                 }
                 Row(title: "Accessibility", detail: model.accessibility ? "Allowed. Needed to press the dictation app's hotkey." : "Needed to press the dictation app's hotkey.", showDivider: false) {
                     if model.accessibility {
