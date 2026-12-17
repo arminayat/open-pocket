@@ -7,7 +7,7 @@ For maintainers. The Mac app ships two ways, from the same code:
 | Script | [`mac/testflight.sh`](../mac/testflight.sh) | [`mac/release.sh`](../mac/release.sh) |
 | Bundle ID | `com.nestorcodecrafters.openpocket` (shared with the iPhone app) | `com.nestorcodecrafters.openpocket.mac` |
 | App Sandbox | On (TestFlight requires it) | Off |
-| Pocket Mic | Shown in Finder; the person drags it into `/Library/Audio/Plug-Ins/HAL`, then runs `sudo killall coreaudiod` in Terminal (Setup shows it with Copy and Open Terminal); restarting the Mac is the fallback | Installed by the app with an administrator prompt |
+| Pocket Mic | [Copy in Finder](../mac/README.md#install-pocket-mic) with ⌘C and ⌘V into `/Library/Audio/Plug-Ins/HAL/`, then run `sudo killall coreaudiod` | Installed by the app with an administrator prompt |
 | Shell-command gestures | Not offered | Yes |
 | Run a Shortcut | `shortcuts://run-shortcut` (opens Shortcuts) | `/usr/bin/shortcuts run` |
 | OpenWhispr history | Read through a read-only sandbox exception | Read directly |
@@ -140,7 +140,11 @@ a real Pocket.
 
 ### TestFlight copy
 
-In use since build 202612071517. 202612071201 had the Pocket Mic bullet "Install Pocket Mic: press
+The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-step-4).
+
+On 17 December 2026, a Mac running build 202612091944 had a 792-byte Finder alias in HAL after a restart. Copying the signed bundle from the installed app in Terminal and reloading Core Audio restored the two-channel 48 kHz input. The live app marked step 4 complete. This verified driver detection only.
+
+The earlier copy went into use with build 202612071517. 202612071201 had the Pocket Mic bullet "Install Pocket Mic: press
 Show Pocket Mic in Finder, drag it into the HAL folder that opens (Finder asks for your password),
 then restart your Mac." 202611221026 also had the first bullet "In Setup, allow Bluetooth, connect
 your Pocket, and enter its key." and lacked "and Open Pocket on your iPhone" and the pasted-key
@@ -150,7 +154,7 @@ What to Test:
 
 > Mac beta. You need an activated Pocket recorder and Open Pocket on your iPhone.
 > - New: Setup starts on your iPhone. Scan the QR code to get Open Pocket there and connect your Pocket. Then in its Settings › Open Pocket for Mac, tap Copy key, and click Paste key on the Mac (same Apple Account on both). Disconnect the Pocket on the iPhone (⋯ › Disconnect) so the Mac can connect. Typing the key still works.
-> - New: Install Pocket Mic without a restart. Press Show Pocket Mic in Finder and drag it into the HAL folder that opens (Finder asks for your password), then copy the command Setup shows (sudo killall coreaudiod), run it in Terminal and type your password.
+> - New: Install Pocket Mic without a restart. Click Show Pocket Mic in Finder. Copy the selected driver with ⌘C, switch to the HAL folder and paste with ⌘V. Approve the copy, then run sudo killall coreaudiod in Terminal. Audio briefly cuts out. Dragging can create an alias that macOS can’t load.
 > - Grant Accessibility so Open Pocket can press your dictation app's hotkey and media keys.
 > - Dictate: with the side switch in normal mode, press the side button, speak, press again, and check that your dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) types the text.
 > - Gestures: in call mode, turn gestures on and try 2 taps (play/pause) and 3 taps (next track), then your own actions. Optionally run Teach Open Pocket your taps.
@@ -160,13 +164,13 @@ What to Test:
 
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
-> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user drags it into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and runs one Terminal command Setup shows to reload audio drivers (sudo killall coreaudiod, which restarts the macOS audio service so it loads the driver; the app never runs it itself). Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
+> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup only shows the driver in Finder, and the user copies it with ⌘C and pastes it with ⌘V into /Library/Audio/Plug-Ins/HAL (Finder asks for an administrator password) and runs one Terminal command Setup shows to reload audio drivers (sudo killall coreaudiod, which restarts the macOS audio service so it loads the driver; the app never runs it itself). Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
 
 ## Not yet verified
 
 - In the TestFlight build: posting the dictation hotkey and media keys from the sandbox (CGEvent
-  with Accessibility), switching the default input device, Bluetooth, and dragging Pocket Mic in
-  with Finder. The sandboxed build launched locally on 2026-11-20. Since the iCloud entitlements it
+  with Accessibility), switching the default input device, Bluetooth, and copying Pocket Mic with
+  ⌘C and ⌘V in Finder. The sandboxed build launched locally on 2026-11-20. Since the iCloud entitlements it
   only runs from TestFlight. If posting keys turns out to be blocked in the sandbox, dictation can't
   work from TestFlight. The reload itself was checked on 2026-12-07 on macOS 27: Pocket Mic from the
   installed TestFlight build (202611221026, TestFlight-signed), copied into the HAL folder with

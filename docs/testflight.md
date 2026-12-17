@@ -4,6 +4,12 @@ App Store Connect app: **Open Pocket Beta** (was "OpenPocket Private"; "OpenPock
 
 Build 0.1.0 (4) was uploaded as internal-only. It cannot be added to an external testing group. Build 0.1.0 (5) removes that upload restriction; Apple processing, Beta App Review, and public-link availability must be verified separately from a successful upload.
 
+## Upload an iPhone build
+
+Use the release team and registered App ID from [app.json](../app.json). Sign in to Xcode with an authorized account and increment `expo.ios.buildNumber` before each upload. After completing the [development build checks](development.md#local-checks), run `npm run ios:testflight` from the repository root.
+
+The [release script](../scripts/testflight.sh) prebuilds, archives and uploads a Release build eligible for external testing. It recreates `build/testflight/build-<number>/` for the archive and export options. After Apple processes the build, complete the test information, add the build to the intended external group and submit it for Beta App Review as needed. Check approval, group access and the public invitation separately. Uploading alone doesn’t publish to the App Store or enable external installs.
+
 ## Submission copy
 
 ### Beta app description
