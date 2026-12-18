@@ -140,8 +140,16 @@ a real Pocket.
 
 2026-12-18: from branch `fix/mac-accessibility-sandbox` at `f7da27a` (Accessibility checked with the
 post-event permission, which works in the sandbox, so Setup's step ticks), `mac/testflight.sh` uploaded
-**0.1.0 (202612180912)** (`Uploaded Open Pocket`). Not yet verified: processing, the internal group
-"Me", and the Setup step ticking on an installed copy.
+**0.1.0 (202612180912)** (`Uploaded Open Pocket`). Installed from TestFlight on a second Mac
+(macOS 27) the same day, the maintainer reported Accessibility working (the Setup step ticks).
+
+2026-12-18: from `9f97cad` (Mac Setup without an iPhone: Sign in to Pocket, Pair a reset Pocket or paste
+a key; the accepted key shared through iCloud Keychain; network client/server entitlements),
+`mac/testflight.sh` uploaded **0.1.0 (202612180951)**, and iOS build **0.1.0 (9)** (reads and shares
+that key) was uploaded with `npm run ios:testflight` (`ARCHIVE SUCCEEDED`, `Upload succeeded`). The
+iPhone archive's application identifier is `G6WL4CPNV3.com.nestorcodecrafters.openpocket`, the
+access group both apps use. Not yet verified: Pocket sign-in in the browser, pairing a reset Pocket,
+and the key reaching another Mac or the iPhone through iCloud Keychain.
 
 ### TestFlight copy
 
