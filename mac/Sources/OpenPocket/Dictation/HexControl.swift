@@ -1,5 +1,14 @@
 import Foundation
 
+/// The person's real home folder. In the App Sandbox `homeDirectoryForCurrentUser` is the app's
+/// container, so paths the entitlements' home-relative exceptions allow must start from this instead.
+let userHome: URL = {
+    if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+        return URL(fileURLWithPath: String(cString: dir), isDirectory: true)
+    }
+    return FileManager.default.homeDirectoryForCurrentUser
+}()
+
 /// Drives Hex (anoma.ly/hex) through its local API instead of a hotkey: `POST /control` on
 /// 127.0.0.1 with the bearer token from Hex's owner-only `local-api.json` (wire format version 6,
 /// github.com/anomalyco/hex docs/cli.md). Open Pocket asks Hex to dictate from Pocket Mic for that
@@ -21,8 +30,7 @@ enum HexControl {
 
     /// How Pocket Mic appears in Hex's microphone list.
     static let micName = "Pocket Mic"
-    static let folder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/hex")
+    static let folder = userHome.appendingPathComponent("Library/Application Support/hex")
     private static let version = 6
 
     /// The model and language Hex dictates with, from `status`.

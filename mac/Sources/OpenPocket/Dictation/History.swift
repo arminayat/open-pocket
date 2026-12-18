@@ -40,7 +40,7 @@ enum History {
         }
     }
 
-    private static let dbPath = FileManager.default.homeDirectoryForCurrentUser
+    private static let dbPath = userHome
         .appendingPathComponent("Library/Application Support/open-whispr/transcriptions.db").path
 
     /// The first completed OpenWhispr dictation saved within two minutes after `end`.
