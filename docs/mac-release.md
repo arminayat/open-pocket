@@ -166,8 +166,10 @@ Pocket dictation into Hex from the installed build.
 **0.1.0 (202612181030)**. Not yet verified: transcribing a real iCloud recording from the installed,
 sandboxed build.
 
-2026-12-18: App Store Connect also lists **0.1.0 (202612181106)** (uploaded 11:09 UTC) in the internal
-group "Me", built from a commit that wasn't on GitHub when this was written.
+2026-12-18: on the second Mac, 202612181030 kept showing "Open Hex" with Hex running: in the sandbox
+`homeDirectoryForCurrentUser` is the app's container, so `local-api.json` was looked up there. From
+`68c29c0` (real home folder via `getpwuid`; a sandboxed ad-hoc probe then read Hex's status),
+`mac/testflight.sh` uploaded **0.1.0 (202612181106)**.
 
 2026-12-18: from `main` at `2772797` (the step-by-step setup with drawings in front of the sign-in,
 pairing and iCloud Keychain key flow; mic switch-back; gesture presets, per-app actions and feedback;
@@ -177,7 +179,8 @@ Apple processed it (VALID) and it is in testing in the internal group "Me". Thro
 Test was set to the copy below and the shared review notes were replaced with the copy below; the
 iPhone part now says the key is also kept in iCloud Keychain (both read back). It wasn't added to
 Beta users or submitted for Beta App Review, because none of its features have been tried with a real
-Pocket yet; neither were the other 2026-12-18 builds, so Beta users still has 202612091944.
+Pocket yet; neither were the other 2026-12-18 builds, so Beta users still has 202612091944. It was built before `68c29c0`, so it
+still looks for Hex inside the container.
 
 ### TestFlight copy
 
