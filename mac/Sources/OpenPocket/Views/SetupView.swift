@@ -3,75 +3,39 @@ import SwiftUI
 
 struct SetupView: View {
     @EnvironmentObject private var model: AppModel
-    @StateObject private var keyText = Box("")
-
-    /// Open Pocket's public TestFlight beta. The same link installs the iPhone and the Mac build.
-    static let betaLink = "https://testflight.apple.com/join/qkq1GB2v"
 
     private var done: [Bool] {
-        [model.key != nil || model.iPhoneReady, model.key != nil, model.ble.status == .connected,
-         model.micInstalled, model.accessibility, model.settings.shortcut != nil]
+        [model.key != nil, model.ble.status == .connected, model.micInstalled, model.accessibility, model.settings.shortcut != nil]
     }
     private var current: Int { done.firstIndex(of: false) ?? done.count }
 
     var body: some View {
         Page(maxWidth: 860) {
             PageHeader(title: "Set up your Pocket",
-                       subtitle: "Start on your iPhone, then finish here. Once per Mac; your dictation app keeps its own setup.")
+                       subtitle: "Once per Mac; your dictation app keeps its own setup. No iPhone needed.")
 
             VStack(alignment: .leading, spacing: 0) {
-                step(0, "Set up Open Pocket on iPhone",
-                     detail: model.iPhoneReady ? "Done." : "Not needed: this Mac already has your Pocket's key.") {
-                    HStack(alignment: .top, spacing: 20) {
-                        QRCode(text: Self.betaLink)
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text("Open Pocket on iPhone signs in to your Pocket account and finds the key your Pocket accepts. Scan this with your iPhone's camera to join the beta in TestFlight, then follow Set up your recorder in the app's Settings.")
-                            Button("My iPhone is connected") { model.iPhoneReady = true }
-                                .buttonStyle(PrimaryButtonStyle())
-                            Text("Already have the key from pocket key export on another Mac? Continue too.")
-                                .font(.system(size: 13)).foregroundStyle(Palette.muted)
-                        }
-                    }
+                step(0, "Get your Pocket's key",
+                     detail: model.key.map { "In this Mac's Keychain (\(Keystore.masked($0)))." } ?? "Sign in to Pocket, pair a reset Pocket, or paste a key.") {
+                    KeySetup()
                 }
-                step(1, "Paste your Pocket's key",
-                     detail: model.key.map { "In this Mac's Keychain (\(Keystore.masked($0)))." } ?? "From Open Pocket on iPhone.") {
-                    Text("On your iPhone, open Settings › Open Pocket for Mac in Open Pocket and tap Copy key. With the same Apple Account on both, it's on this Mac's clipboard too.")
-                    HStack(spacing: 10) {
-                        Button("Paste key") { model.pasteKey() }
-                            .buttonStyle(PrimaryButtonStyle())
-                        SecureField("Or type it", text: $keyText.value)
-                            .textFieldStyle(.plain).font(.system(size: 14))
-                            .padding(.horizontal, 10).frame(width: 220, height: 36)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(Palette.field))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
-                            .onSubmit(saveTyped)
-                        Button("Save key", action: saveTyped)
-                            .buttonStyle(SecondaryButtonStyle())
-                            .disabled(keyText.value.isEmpty)
-                    }
-                    if let e = model.keyError { Text(e).foregroundStyle(Palette.warn) }
-                }
-                step(2, "Find and connect", detail: connectDetail) {
+                step(1, "Find and connect", detail: connectDetail) {
                     Text(connectDetail)
-                    if model.ble.status == .keyRejected {
-                        Button("Paste key") { model.pasteKey() }
-                            .buttonStyle(SecondaryButtonStyle())
-                        if let e = model.keyError { Text(e).foregroundStyle(Palette.warn) }
-                    }
+                    if model.ble.status == .keyRejected { KeySetup() }
                 }
-                step(3, "Install Pocket Mic",
+                step(2, "Install Pocket Mic",
                      detail: "The virtual microphone your dictation app listens to. Installed\(PocketMicDriver.installedVersion.map { ", version \($0)" } ?? "").") {
                     PocketMicSetup()
                     if let e = model.installError { Text(e).foregroundStyle(Palette.warn) }
                 }
-                step(4, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
+                step(3, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
                     Text("Open Pocket presses your dictation app's hotkey for you, which macOS only allows with Accessibility. Turn on OpenPocket in the list that opens (called Device Control and Data Access on macOS 27).")
                     Button("Open System Settings") { Hotkey.openAccessibilitySettings() }
                         .buttonStyle(PrimaryButtonStyle())
                     Text("Already on and this step doesn't tick? Select OpenPocket, click −, then click Open System Settings again and turn it back on.")
                         .font(.system(size: 13)).foregroundStyle(Palette.muted)
                 }
-                step(5, "Choose your dictation app",
+                step(4, "Choose your dictation app",
                      detail: "OpenWhispr, Wispr Flow, Superwhisper or another app with a hotkey.") {
                     DictationAppSettings()
                 }
@@ -100,16 +64,10 @@ struct SetupView: View {
         switch model.ble.status {
         case .connected:
             return "\(model.ble.name ?? "Pocket") accepted the key\(model.ble.battery.map { " · \($0)%" } ?? "")\(model.ble.firmware.map { " · firmware \($0)" } ?? "")."
-        case .keyRejected: return "The Pocket rejected this key: it's paired with a different one. Copy the key again in Open Pocket on your iPhone, then paste it here."
+        case .keyRejected: return "The Pocket rejected this key: it's paired with a different one. Sign in with the account it was paired with, paste its key, or reset the Pocket and pair it."
         case .noKey: return "Waiting for the key."
-        default: return "\(model.ble.status.label). Keep the Pocket nearby and awake. It connects to one device at a time: in Open Pocket on your iPhone, tap ⋯ › Disconnect on the recorder card."
+        default: return "\(model.ble.status.label). Keep the Pocket nearby and awake. It connects to one device at a time, so close the official Pocket app and disconnect it in Open Pocket on your iPhone (⋯ › Disconnect)."
         }
-    }
-
-    private func saveTyped() {
-        guard !keyText.value.isEmpty else { return }
-        model.importKey(keyText.value)
-        keyText.value = ""
     }
 
     @ViewBuilder

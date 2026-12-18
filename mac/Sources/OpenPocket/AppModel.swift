@@ -15,9 +15,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var key: String?
     /// Why the last typed or pasted key wasn't saved.
     @Published private(set) var keyError: String?
-    /// Setup's first step: the person says Open Pocket on iPhone is connected (or skips it).
-    /// Not saved; once a key is saved the step counts as done anyway.
-    @Published var iPhoneReady = false
+    /// A key from sign-in or pairing that the Pocket hasn't accepted yet. It's saved only once it has.
+    @Published private(set) var candidate: Candidate?
+    @Published private(set) var signingIn = false
     @Published private(set) var accessibility = Hotkey.isTrusted()
     @Published private(set) var micInstalled = PocketMicDriver.isLoaded
     @Published var installError: String?
@@ -33,6 +33,15 @@ final class AppModel: ObservableObject {
         self.micInstalled = micInstalled
     }
 
+    struct Candidate {
+        enum Source { case account(String), pairing, iCloud }
+        let key: String
+        let source: Source
+        let previous: String?
+    }
+
+    /// An iCloud Keychain key this Pocket already refused, so it isn't tried again and again.
+    private var refusedSynced: String?
     private var bag = Set<AnyCancellable>()
     private var timer: Timer?
 
@@ -56,12 +65,16 @@ final class AppModel: ObservableObject {
                           gestures.calibration.objectWillChange.eraseToAnyPublisher()] {
             publisher.receive(on: RunLoop.main).sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         }
+        ble.$status.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] in self?.statusChanged($0) }.store(in: &bag)
     }
 
     func start() {
         // Reading the key can show a Keychain prompt; don't freeze the window while it waits.
         DispatchQueue.global(qos: .userInitiated).async {
-            let loaded = Keystore.load()
+            var loaded = Keystore.load()
+            // Set up on another Mac or the iPhone: the key arrives through iCloud Keychain.
+            if loaded == nil, let synced = SyncedKey.load(), Keystore.save(synced) { loaded = Keystore.load() }
             DispatchQueue.main.async {
                 self.key = loaded
                 self.ble.start(key: loaded)
@@ -82,7 +95,7 @@ final class AppModel: ObservableObject {
     }
 
     var setupStepsLeft: Int {
-        [key != nil || iPhoneReady, key != nil, ble.status == .connected || key == nil, micInstalled, accessibility, settings.shortcut != nil]
+        [key != nil, ble.status == .connected || key == nil, micInstalled, accessibility, settings.shortcut != nil]
             .filter { !$0 }.count
     }
 
@@ -99,9 +112,80 @@ final class AppModel: ObservableObject {
             return false
         }
         keyError = nil
+        self.candidate = nil
         key = Keystore.load()
         ble.reconnect(with: key)
         return true
+    }
+
+    /// Signs in to Pocket in the browser and tries the account's key, which the official app pairs with.
+    func signIn() {
+        guard !signingIn else { return }
+        signingIn = true
+        keyError = nil
+        Task { @MainActor in
+            defer { signingIn = false }
+            do {
+                let account = try await PocketAccount.signIn()
+                tryKey(account.key, .account(account.accountLabel))
+            } catch is CancellationError {
+            } catch {
+                keyError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Pairs a Pocket that was just hardware-reset: it keeps the first key it's sent.
+    func pairResetPocket() { tryKey(Keystore.random(), .pairing) }
+
+    func cancelCandidate() {
+        guard let c = candidate else { return }
+        candidate = nil
+        ble.reconnect(with: c.previous)
+    }
+
+    private func tryKey(_ newKey: String, _ source: Candidate.Source) {
+        keyError = nil
+        candidate = Candidate(key: newKey, source: source, previous: candidate?.previous ?? key)
+        ble.reconnect(with: newKey)
+    }
+
+    private func statusChanged(_ status: PocketBLE.Status) {
+        switch status {
+        case .connected:
+            if let c = candidate {
+                candidate = nil
+                guard Keystore.save(c.key) else {
+                    keyError = "Your Pocket accepted the key, but this Mac's Keychain didn't save it. Try again."
+                    return
+                }
+                key = Keystore.load()
+            }
+            // Share the key that works with the iPhone and other Macs.
+            if let k = key {
+                DispatchQueue.global(qos: .utility).async { if SyncedKey.load() != k { SyncedKey.save(k) } }
+            }
+        case .keyRejected:
+            if let c = candidate {
+                candidate = nil
+                ble.reconnect(with: c.previous)
+                switch c.source {
+                case .pairing:
+                    keyError = "This Pocket already has a key, so it can't be paired. Reset it first: triple-click the side button, then hold it until the red blinking stops."
+                case .account:
+                    keyError = "Your Pocket didn't accept your account's key: it was paired with a different one. Paste that key, or reset the Pocket and pair it."
+                case .iCloud:
+                    refusedSynced = c.key
+                }
+            } else if let k = key {
+                // Another device may have paired the Pocket again; try the key it shared.
+                DispatchQueue.global(qos: .utility).async {
+                    guard let synced = SyncedKey.load(), synced != k, synced != self.refusedSynced else { return }
+                    DispatchQueue.main.async { if self.candidate == nil { self.tryKey(synced, .iCloud) } }
+                }
+            }
+        default: break
+        }
     }
 
     /// Saves the key on the clipboard, where Universal Clipboard puts what Open Pocket on iPhone

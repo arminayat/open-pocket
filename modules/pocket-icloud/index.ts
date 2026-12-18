@@ -19,7 +19,23 @@ export type NativeICloud = {
   addListener(event: 'change', listener: () => void): { remove(): void };
 };
 
-const native = requireOptionalNativeModule<NativeICloud & { reserve(account: string): string }>('PocketICloud');
+const native = requireOptionalNativeModule<NativeICloud & {
+  reserve(account: string): string;
+  loadSyncedKey(): Promise<string | null>;
+  saveSyncedKey(key: string): Promise<boolean>;
+}>('PocketICloud');
+
+/** The recorder key in iCloud Keychain, shared with Open Pocket for Mac. Null when unavailable. */
+export async function loadSyncedKey(): Promise<string | null> {
+  if (Platform.OS !== 'ios' || !native) return null;
+  try { return await native.loadSyncedKey(); } catch { return null; }
+}
+
+/** Shares a key the recorder accepted. False when iCloud Keychain is unavailable. */
+export async function saveSyncedKey(key: string): Promise<boolean> {
+  if (Platform.OS !== 'ios' || !native) return false;
+  try { return await native.saveSyncedKey(key); } catch { return false; }
+}
 
 export function requireICloudNative(): NativeICloud {
   if (Platform.OS !== 'ios' || !native) {

@@ -10,6 +10,7 @@ import type { DeviceInfo, DownloadProgress, LocalRecording, PocketDevice, Record
 import {
   forgetConnection, loadConnection, loadPendingCredential, saveConnection, savePendingCredential, type SavedConnection,
 } from '@/storage/credentials';
+import { loadSyncedKey, saveSyncedKey } from '../../modules/pocket-icloud';
 import { adoptCloudRecording as adoptCloudRecordingInStorage, createDownloadTarget, loadLibrary } from '@/storage/library';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/storage/settings';
 
@@ -84,13 +85,23 @@ export function PocketProvider({ children }: { children: React.ReactNode }) {
       if (mounted.current) setLibrary(files);
       return files;
     });
-    void Promise.all([loadConnection(), loadPendingCredential(), initialLibrary.current, loadSettings().catch(() => DEFAULT_SETTINGS)]).then(([connection, pending, _files, stored]) => {
+    void Promise.all([loadConnection(), loadPendingCredential(), initialLibrary.current, loadSettings().catch(() => DEFAULT_SETTINGS)]).then(async ([connection, pending, _files, stored]) => {
       if (!mounted.current) return;
       setSettings(stored);
       if (connection) {
         setSaved(connection);
         rememberCredential({ key: connection.key, source: connection.source, accountLabel: 'Saved Pocket connection' });
       } else if (pending) rememberCredential(pending);
+      else {
+        // Set up on a Mac or another iPhone: the key arrives through iCloud Keychain.
+        const synced = await loadSyncedKey();
+        if (!synced || !mounted.current) return;
+        try {
+          const fromICloud = { key: validateDeviceKey(synced), source: 'icloud-keychain', accountLabel: 'Key from iCloud Keychain' };
+          await savePendingCredential(fromICloud);
+          if (mounted.current) rememberCredential(fromICloud);
+        } catch { diagnostics.log('credential', 'The key in iCloud Keychain is not a 16-character key; ignored.'); }
+      }
     }).catch(() => {
       if (mounted.current) setError('Saved connection could not be loaded. Try connecting again.');
     }).finally(() => {
@@ -156,6 +167,8 @@ export function PocketProvider({ children }: { children: React.ReactNode }) {
     setDevice(next); setInfo(details);
     const verified = { key: current.key, source: current.source, device: next };
     await saveConnection(verified);
+    // Share the key the recorder accepted with Open Pocket for Mac and other devices.
+    void saveSyncedKey(current.key).then(shared => { if (!shared) diagnostics.log('credential', 'iCloud Keychain did not take the key.'); });
     if (!mounted.current) return;
     setSaved(verified);
     diagnostics.log('authentication', 'Recorder accepted the device key.', { source: current.source, firmware: details.firmware });

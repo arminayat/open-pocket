@@ -55,7 +55,8 @@ export function MacKeyRow() {
       <KeyField value={key} />
       <View className="gap-3 pt-1">
         <SheetPoint icon="download-outline">Get the Mac app from the same TestFlight beta, or from github.com/arminayat/open-pocket.</SheetPoint>
-        <SheetPoint icon="copy-outline">Copy the key, then click Paste key in the Mac app’s Set up. With the same Apple Account on both, your Mac can paste what this iPhone copied.</SheetPoint>
+        <SheetPoint icon="cloud-outline">With iCloud Keychain on and the same Apple Account, the TestFlight Mac app gets this key by itself.</SheetPoint>
+        <SheetPoint icon="copy-outline">Otherwise copy the key, then click Paste key in the Mac app’s Set up. With the same Apple Account on both, your Mac can paste what this iPhone copied.</SheetPoint>
         <SheetPoint icon="bluetooth">Pocket connects to one device at a time. Tap ⋯ → Disconnect on the recorder card here so your Mac can connect.</SheetPoint>
         <SheetPoint icon="lock-closed-outline">Keep it private: anyone with this key can connect to your Pocket.</SheetPoint>
       </View>

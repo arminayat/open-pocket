@@ -8,6 +8,11 @@
 	<!-- The Pocket recorder. -->
 	<key>com.apple.security.device.bluetooth</key>
 	<true/>
+	<!-- Sign in to Pocket: HTTPS to Pocket, and the browser's redirect to a 127.0.0.1 listener. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
 	<!-- Recent dictations read OpenWhispr's history, read only. -->
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
 	<array>

@@ -145,7 +145,7 @@ post-event permission, which works in the sandbox, so Setup's step ticks), `mac/
 
 ### TestFlight copy
 
-The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-step-4).
+The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-pocket-mic).
 
 On 17 December 2026, a Mac running build 202612091944 had a 792-byte Finder alias in HAL after a restart. Copying the signed bundle from the installed app in Terminal and reloading Core Audio restored the two-channel 48 kHz input. The live app marked step 4 complete. This verified driver detection only.
 

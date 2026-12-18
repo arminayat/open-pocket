@@ -2,7 +2,7 @@
 
 Use your Pocket as a microphone for dictation, tap it to run shortcuts, or listen to recordings synced from your iPhone. Click the menu-bar icon to open the window. Right-click for quick actions.
 
-[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Repair step 4](#repair-step-4) · [Test dictation](#test-dictation) · [Build and run](#build-and-run)
+[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Repair Pocket Mic](#repair-pocket-mic) · [Test dictation](#test-dictation) · [Build and run](#build-and-run)
 
 | macOS 14 or later | TestFlight | Local or Developer ID build |
 | --- | --- | --- |
@@ -12,9 +12,13 @@ Use your Pocket as a microphone for dictation, tap it to run shortcuts, or liste
 
 ## Connect your recorder
 
-1. [Connect Pocket on iPhone](../README.md#set-up-your-iphone) using the account that activated it. The Mac app uses the device key that the recorder accepted. On Mac, open **Set up → My iPhone is connected**.
-2. On iPhone, go to **Settings → Open Pocket for Mac → Copy key**. Click **Paste key** on Mac and allow pasting if prompted. Universal Clipboard requires the same Apple Account and Handoff. You can also reveal the key privately, type it in **Or type it** and click **Save key**.
-3. On the iPhone recorder card, choose **⋯ → Disconnect**. Quit the official Pocket app on other devices. Allow Bluetooth on Mac, wake the recorder and look for the battery and firmware under **Find and connect**.
+1. In **Set up → Get your Pocket’s key**, choose one:
+   - **Sign in to Pocket**: your browser opens Pocket’s sign-in, and the Mac uses your account’s key (the one the official app pairs with), so the official app keeps working.
+   - **Pair my Pocket**: hardware-reset the recorder first (triple-click the side button so the light blinks red, then hold it until the red blinking stops and the light pulses blue). The Mac sends a new random key, which a reset Pocket keeps. The official app can’t connect until you pair the recorder there again.
+   - **Paste key**: on iPhone, **Settings → Open Pocket for Mac → Copy key**, then click **Paste key** (Universal Clipboard needs the same Apple Account and Handoff), or type it and click **Save key**.
+
+   A sign-in or pairing key is saved only once the recorder accepts it. The TestFlight build then shares it through iCloud Keychain, so your other Macs and Open Pocket on iPhone (same Apple Account, iCloud Keychain on) get it without any of these steps.
+2. On the iPhone recorder card, choose **⋯ → Disconnect**. Quit the official Pocket app on other devices. Allow Bluetooth on Mac, wake the recorder and look for the battery and firmware under **Find and connect**.
 
 Open Pocket saves the key in Keychain and clears the clipboard after a successful paste. Keep it private. To replace it, use **Settings → Recorder → Paste new key**. If the connection stalls, use **Reconnect** in the same section.
 
@@ -26,18 +30,18 @@ Pocket Mic is the virtual microphone that carries the recorder’s audio to your
 
 For a **local or Developer ID build**, click **Install Pocket Mic** in Set up and approve the prompt.
 
-In **TestFlight**, pick either method in step 4. If you see **Show Pocket Mic in Finder** instead, follow the [older build instructions](#older-builds).
+In **TestFlight**, pick either method in step 3. If you see **Show Pocket Mic in Finder** instead, follow the [older build instructions](#older-builds).
 
 - **Copy agent prompt** — Paste the prompt into an agent with permission to run local commands. It asks the agent to run the bundled installer, check the device and explain any error. Never paste your administrator password or recorder key into chat.
 - **Copy command & open Terminal** — Press **⌘V**, then Return in Terminal. **View command** shows exactly what will run.
 
 Approve the macOS administrator dialog yourself. The installer checks for a working device first. If installation is needed, it verifies the signature of the bundled driver, backs up an existing Pocket Mic driver or Finder alias, installs the copy and reloads Core Audio. No Finder drag or reboot is needed.
 
-![Step 4 with the agent prompt and Terminal options](../docs/images/mac-pocket-mic.png)
+![The Pocket Mic step with the agent prompt and Terminal options](../docs/images/mac-pocket-mic.png)
 
-## Repair step 4
+## Repair Pocket Mic
 
-If step 4 stays gray, use **Settings → General → Pocket Mic → Setup help**. The installer can repair a Finder alias left by a previous build. It stops if it finds an unexpected file or symbolic link. Leave that item in place and include the error in your feedback.
+If the Pocket Mic step stays gray, use **Settings → General → Pocket Mic → Setup help**. The installer can repair a Finder alias left by a previous build. It stops if it finds an unexpected file or symbolic link. Leave that item in place and include the error in your feedback.
 
 For a read-only check, expand **View command** and append ` --check` to the command in Terminal. A working installation reports that Pocket Mic is ready for input and output. Confirm that **System Settings → Sound → Input** lists **Pocket Mic**. Keep your usual input selected. [Test dictation](#test-dictation) separately.
 
@@ -121,7 +125,11 @@ Run the shortcut checks from the repository root with the Command Line Tools. Th
 mkdir -p mac/build
 xcrun swiftc mac/Sources/OpenPocket/Dictation/Hotkey.swift mac/Tests/HotkeyChecks.swift -o mac/build/hotkey-checks
 mac/build/hotkey-checks
+xcrun swiftc -parse-as-library mac/Sources/OpenPocket/Pocket/PocketAccount.swift mac/Sources/OpenPocket/Pocket/LoopbackCallback.swift mac/Sources/OpenPocket/Pocket/Keystore.swift mac/Tests/AccountChecks.swift -o mac/build/account-checks
+mac/build/account-checks
 ```
+
+The account checks cover key derivation, pairing keys and Pocket's account replies with sample data, plus a real redirect to a local listener. They never contact Pocket.
 
 Run `bash mac/Tests/PocketMicChecks.sh` with the signed TestFlight app in Applications to test a clean install, replacement, Finder alias repair and refusal cases in a temporary directory. The test substitutes the system destination and skips authorization, ownership changes and the audio restart.
 
