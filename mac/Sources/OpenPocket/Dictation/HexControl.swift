@@ -25,6 +25,15 @@ enum HexControl {
         .appendingPathComponent("Library/Application Support/hex")
     private static let version = 6
 
+    /// The model and language Hex dictates with, from `status`.
+    static func dictationModel() async throws -> (id: String, language: String) {
+        let model = try await send(["command": "status"])["model"] as? [String: Any]
+        guard let id = model?["id"] as? String, !id.isEmpty else {
+            throw Failure(message: "Hex has no speech model yet. Choose one in Hex.")
+        }
+        return (id, model?["language"] as? String ?? "auto")
+    }
+
     static func state() async -> State {
         guard let reply = try? await send(["command": "status"]) else { return .notRunning }
         let labs = reply["labs"] as? [String] ?? []
@@ -75,23 +84,33 @@ enum HexControl {
     }
 
     private static func send(_ command: [String: Any]) async throws -> [String: Any] {
-        let d = try discovery()
         var body = command
         body["version"] = version
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:\(d.port)/control")!, timeoutInterval: 12)
+        let (status, reply) = try await post("/control", body: try JSONSerialization.data(withJSONObject: body),
+                                             contentType: "application/json", timeout: 12)
+        guard status == 200, let reply else {
+            throw Failure(message: "Hex didn't accept the request. Update Hex, then try again.")
+        }
+        return reply
+    }
+
+    /// One request to Hex's local API; answers the HTTP status and the JSON reply, if any.
+    static func post(_ path: String, query: [URLQueryItem] = [], body: Data, contentType: String,
+                     timeout: TimeInterval) async throws -> (Int, [String: Any]?) {
+        let d = try discovery()
+        var url = URLComponents(string: "http://127.0.0.1:\(d.port)\(path)")!
+        if !query.isEmpty { url.queryItems = query }
+        var request = URLRequest(url: url.url!, timeoutInterval: timeout)
         request.httpMethod = "POST"
         request.setValue("Bearer \(d.token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
         catch { throw Failure(message: "Hex isn't answering. Open Hex, then try again.") }
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw Failure(message: "Hex didn't accept the request. Update Hex, then try again.")
-        }
-        return reply
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        return (status, (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
     }
 
     private static let session: URLSession = {

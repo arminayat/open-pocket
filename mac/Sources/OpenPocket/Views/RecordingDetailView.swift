@@ -4,6 +4,8 @@ import SwiftUI
 struct RecordingDetailView: View {
     var recording: LibraryRecording?
     @ObservedObject var player: RecordingPlayer
+    @ObservedObject var transcripts: MacTranscripts
+    var transcribe: (LibraryRecording) -> Void
 
     var body: some View {
         Scrolling {
@@ -22,11 +24,18 @@ struct RecordingDetailView: View {
                     }
                     if let transcript = recording.transcript {
                         section("Transcript", transcript.text, footnote: transcript.provider.map { "Transcribed with \(Self.providerNames[$0] ?? $0)" })
+                    } else if let local = transcripts.entries[recording.id] {
+                        section("Transcript", local.text,
+                                footnote: "Transcribed on this Mac with Hex · \(local.model). Only on this Mac; the iPhone keeps its own.")
+                    } else if recording.audioPath != nil {
+                        HexTranscribeCard(job: transcripts.jobs[recording.id], start: { transcribe(recording) },
+                                          cancel: { transcripts.cancel(recording.id) })
                     }
                     if let note = recording.note, !note.text.isEmpty {
                         section("Notes", note.text, footnote: nil)
                     }
-                    Text(recording.summary == nil && recording.transcript == nil && (recording.note?.text ?? "").isEmpty
+                    Text(recording.summary == nil && recording.transcript == nil && transcripts.entries[recording.id] == nil
+                         && (recording.note?.text ?? "").isEmpty
                          ? "No summary, transcript or notes yet. Add them in Open Pocket on your iPhone; they show up here after it syncs."
                          : "Read only. Change transcripts and notes in Open Pocket on your iPhone.")
                         .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
@@ -157,4 +166,42 @@ private struct Track: View {
         .accessibilityLabel("Playback position")
         .accessibilityValue("\(Int(fraction * 100)) percent")
     }
+}
+
+/// No transcript from the iPhone yet: transcribe offline with Hex on this Mac.
+private struct HexTranscribeCard: View {
+    var job: MacTranscripts.Job?
+    var start: () -> Void
+    var cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(text: "Transcript")
+            Card(padding: 18) {
+                VStack(alignment: .leading, spacing: 10) {
+                    switch job {
+                    case .downloading?, .transcribing?:
+                        HStack(spacing: 10) {
+                            ProgressView(value: progress).frame(maxWidth: 260)
+                            Text(job == .downloading ? "Downloading the audio…" : "Transcribing with Hex… \(Int(progress * 100))%")
+                                .monospacedDigit()
+                            Spacer()
+                            Button("Cancel", action: cancel).buttonStyle(SecondaryButtonStyle(compact: true))
+                        }
+                    case .failed(let message)?:
+                        Text(message).foregroundStyle(Palette.warn)
+                        Button("Try again", action: start).buttonStyle(SecondaryButtonStyle(compact: true))
+                    case nil:
+                        Text("No transcript yet. Hex can transcribe it on this Mac, offline and free, with the speech model you dictate with.")
+                        Button("Transcribe with Hex", action: start).buttonStyle(PrimaryButtonStyle())
+                    }
+                }
+                .font(.system(size: 14)).foregroundStyle(Palette.ink)
+            }
+            Text("Hex must be open. The transcript stays on this Mac.")
+                .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+        }
+    }
+
+    private var progress: Double { if case .transcribing(let p)? = job { return p } else { return 0 } }
 }

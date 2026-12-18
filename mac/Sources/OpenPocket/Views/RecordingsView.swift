@@ -15,7 +15,8 @@ private struct RecordingsScreen: View {
                 HStack(spacing: 0) {
                     listColumn.frame(width: 340)
                     Rectangle().fill(Palette.border).frame(width: 1)
-                    RecordingDetailView(recording: store.selected, player: store.player)
+                    RecordingDetailView(recording: store.selected, player: store.player, transcripts: store.transcripts,
+                                        transcribe: store.transcribeWithHex)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {

@@ -88,6 +88,8 @@ If pressing the button only starts a recording, turn off **Pause dictation**. If
 
 [Hex](https://anoma.ly/hex/) works without a hotkey. Choose **Hex** as the dictation app: Open Pocket asks the running Hex, through Hex’s local API on this Mac, to dictate from **Pocket Mic** for each press and to stop on the next. Hex pastes the text as usual. Your Hex microphone, shortcut and the Mac’s default input stay as they are, and Open Pocket needs no Accessibility permission for it. The first time, click **Turn it on in Hex** in Setup: it turns on Hex’s **Labs › Pick the microphone from the CLI**, which lets Open Pocket name the microphone. Hex must be running.
 
+In **Recordings**, a recording the iPhone hasn’t transcribed offers **Transcribe with Hex**. Hex transcribes it offline with the speech model you dictate with. The transcript stays on this Mac; it isn’t added to the iPhone’s library.
+
 ## Gestures
 
 Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, then tap twice for play/pause or three times for the next track. **Pocket keeps a recording while gestures are on.** Turn them off when you finish.

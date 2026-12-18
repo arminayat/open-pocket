@@ -29,6 +29,7 @@ final class RecordingsStore: ObservableObject {
     @Published private(set) var snapshot = LibrarySnapshot()
     @Published private(set) var selection: String?
     let player = RecordingPlayer()
+    let transcripts = MacTranscripts()
 
     private let source: Source
     private var folder: ArchiveFolder?
@@ -56,6 +57,12 @@ final class RecordingsStore: ObservableObject {
     func select(_ id: String) {
         selection = id
         player.select(selected, in: folder, watcher: watcher)
+    }
+
+    /// Transcribes the recording on this Mac with Hex (only when the iPhone hasn't).
+    func transcribeWithHex(_ recording: LibraryRecording) {
+        guard let folder, recording.transcript == nil else { return }
+        transcripts.transcribe(recording, in: folder)
     }
 
     private func connect() {
