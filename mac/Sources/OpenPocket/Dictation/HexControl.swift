@@ -50,7 +50,8 @@ enum HexControl {
 
     /// Turns on Labs › Pick the microphone from the CLI. Only on the person's click.
     static func enableMicLab() async throws {
-        try check(await send(["command": "settings-set", "key": "labs.dictation_mic", "value": true]))
+        // Hex's wire format takes every `settings-set` value as a string; a JSON `true` is a 400.
+        try check(await send(["command": "settings-set", "key": "labs.dictation_mic", "value": "on"]))
     }
 
     static func startDictation() async throws {
@@ -97,7 +98,8 @@ enum HexControl {
         let (status, reply) = try await post("/control", body: try JSONSerialization.data(withJSONObject: body),
                                              contentType: "application/json", timeout: 12)
         guard status == 200, let reply else {
-            throw Failure(message: "Hex didn't accept the request. Update Hex, then try again.")
+            let code = reply?["code"] as? String ?? "HTTP \(status)"
+            throw Failure(message: "Hex didn't accept the request (\(code)). Update Hex, then try again.")
         }
         return reply
     }
