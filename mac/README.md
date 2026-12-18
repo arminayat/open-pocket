@@ -82,7 +82,11 @@ The first line should start with `d` for directory. The second command should id
 
 ![Dictate showing the connected recorder, configured hotkey and Pocket Mic status](../docs/images/mac-dictate.png)
 
-If pressing the button only starts a recording, turn off **Pause dictation**. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s local history, read-only.
+If pressing the button only starts a recording, turn off **Pause dictation**. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
+
+### Hex
+
+[Hex](https://anoma.ly/hex/) works without a hotkey. Choose **Hex** as the dictation app: Open Pocket asks the running Hex, through Hex’s local API on this Mac, to dictate from **Pocket Mic** for each press and to stop on the next. Hex pastes the text as usual. Your Hex microphone, shortcut and the Mac’s default input stay as they are, and Open Pocket needs no Accessibility permission for it. The first time, click **Turn it on in Hex** in Setup: it turns on Hex’s **Labs › Pick the microphone from the CLI**, which lets Open Pocket name the microphone. Hex must be running.
 
 ## Gestures
 

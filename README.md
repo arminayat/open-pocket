@@ -46,7 +46,7 @@ You can download, listen and take notes without an AI account. Open Pocket has n
 
 ## Set up your Mac
 
-For dictation, use macOS 14 or later and install a dictation app such as OpenWhispr, Wispr Flow or Superwhisper. Check that its keyboard shortcut works in a text editor. If you only want to read your library, skip to [iCloud Drive](#icloud-drive).
+For dictation, use macOS 14 or later and install a dictation app such as Hex, OpenWhispr, Wispr Flow or Superwhisper. Check that its keyboard shortcut works in a text editor. If you only want to read your library, skip to [iCloud Drive](#icloud-drive).
 
 1. **Get your Pocket’s key.** No iPhone needed. In **Set up**, choose one:
    - **Sign in to Pocket** with the account you activated the recorder with. Your browser opens; the Mac uses that account’s key, so the official Pocket app keeps working.
@@ -57,7 +57,7 @@ For dictation, use macOS 14 or later and install a dictation app such as OpenWhi
 2. **Connect.** Pocket connects to one device at a time, so close the official app and, in the iPhone app, tap **⋯ → Disconnect** on the recorder card. Allow Bluetooth on the Mac, wake Pocket and wait for **Find and connect** to turn green.
 3. **Install Pocket Mic.** When you’re off any calls, choose **Copy agent prompt** and paste it into an agent that can run commands on your Mac. Or choose **Copy command & open Terminal**, press **⌘V**, then Return. Approve the macOS dialog yourself. Audio pauses briefly and step 3 turns green when the driver loads. [See the setup screen and instructions for older builds](mac/README.md#install-pocket-mic).
 4. **Allow Accessibility.** Click **Open System Settings** and enable **Open Pocket** under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**) so it can press your dictation hotkey.
-5. **Match the hotkey.** Choose your dictation app, shortcut and hotkey style in Open Pocket. Set the dictation app’s microphone to **System default**. Open Pocket switches to Pocket Mic while you speak and restores your usual input afterward.
+5. **Match the hotkey.** With [Hex](mac/README.md#hex), skip this and step 4: choose Hex, click **Turn it on in Hex**, and Open Pocket asks Hex to dictate from Pocket Mic directly. For other apps: Choose your dictation app, shortcut and hotkey style in Open Pocket. Set the dictation app’s microphone to **System default**. Open Pocket switches to Pocket Mic while you speak and restores your usual input afterward.
 
 **Try it.** Put the side switch in **Normal** mode. Click in a blank note, press the Pocket’s side button, speak, then press again. Your dictation app should type into the note.
 

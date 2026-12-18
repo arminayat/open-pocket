@@ -13,10 +13,12 @@
 	<true/>
 	<key>com.apple.security.network.server</key>
 	<true/>
-	<!-- Recent dictations read OpenWhispr's history, read only. -->
+	<!-- Recent dictations read OpenWhispr's and Hex's history, read only. Hex's folder also holds
+	     local-api.json, the port and token of Hex's local API that starts and stops a dictation. -->
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
 	<array>
 		<string>/Library/Application Support/open-whispr/</string>
+		<string>/Library/Application Support/hex/</string>
 	</array>
 	<!-- Recordings read the iPhone app's iCloud Drive folder. The shared App ID has this container. -->
 	<key>com.apple.developer.icloud-container-identifiers</key>

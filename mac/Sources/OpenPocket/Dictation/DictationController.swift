@@ -8,6 +8,8 @@ import Combine
 /// dictation app's hotkey, then play the Pocket's live MP3 into Pocket Mic
 /// (buffered from the press, so the first words survive while the app opens
 /// its mic). On STO: let the audio drain, press the hotkey again, restore the input.
+/// Hex is asked through its local API instead (`HexControl`): it records that one dictation
+/// from Pocket Mic, so neither the input switch nor the hotkey is needed.
 final class DictationController: ObservableObject {
     enum Phase: Equatable { case idle, starting, listening, finishing }
 
@@ -16,6 +18,8 @@ final class DictationController: ObservableObject {
     @Published private(set) var levels: [Float] = Array(repeating: 0, count: 48)
     @Published private(set) var targetApp: String?
     @Published var notice: String?
+    /// Whether Hex can take a dictation; refreshed by `AppModel` while Hex is the chosen app.
+    @Published var hexState: HexControl.State = .notRunning
 
     private let settings: SettingsStore
     private let ble: PocketBLE
@@ -28,6 +32,7 @@ final class DictationController: ObservableObject {
     private var activeHotkey: (shortcut: Shortcut, style: HotkeyStyle)?
     private var startTask: Task<Void, Never>?
     private var finishing = false
+    private var hexActive = false
 
     private static let settleMs = 150    // let CoreAudio apply the input switch
     private static let micOpenMs = 350   // the dictation app needs a moment to open its mic
@@ -45,6 +50,13 @@ final class DictationController: ObservableObject {
     /// What stops dictation from working right now, if anything.
     func blocker() -> String? {
         if AudioDevices.pocketMic == nil { return "Pocket Mic isn't installed. Install it in Setup." }
+        if settings.app.viaHex {
+            switch hexState {
+            case .notRunning: return "Hex isn't running. Open Hex, then press again."
+            case .needsMicLab: return "Let Open Pocket choose Hex's microphone in Setup."
+            case .ready: return nil
+            }
+        }
         if !Hotkey.isTrusted() { return "Open Pocket can't press the hotkey yet. Allow it under Accessibility in Setup." }
         if settings.shortcut == nil { return "Set your dictation app's hotkey in Settings." }
         return nil
@@ -87,7 +99,10 @@ final class DictationController: ObservableObject {
             ble.stopRecording()
             return
         }
-        guard let mic = AudioDevices.pocketMic, let shortcut = settings.shortcut else { return }
+        guard let mic = AudioDevices.pocketMic else { return }
+        let viaHex = settings.app.viaHex
+        let shortcut = settings.shortcut
+        guard viaHex || shortcut != nil else { return }
         talking = true
         live = false
         buffered = []
@@ -98,13 +113,33 @@ final class DictationController: ObservableObject {
         let style = settings.style
         log.info("dictation start")
         startTask = Task { @MainActor in
-            InputSwitch.engage(mic)
-            await sleep(ms: Self.settleMs)
-            self.activeHotkey = (shortcut, style)
-            Hotkey.begin(shortcut, style: style)
+            if viaHex {
+                do { try await HexControl.startDictation() } catch {
+                    self.abandon(error.localizedDescription)
+                    return
+                }
+                self.hexActive = true
+            } else if let shortcut {
+                InputSwitch.engage(mic)
+                await sleep(ms: Self.settleMs)
+                self.activeHotkey = (shortcut, style)
+                Hotkey.begin(shortcut, style: style)
+            }
             await sleep(ms: Self.micOpenMs)
             self.startPlayback(into: mic)
         }
+    }
+
+    /// The dictation app refused to start: stop the Pocket's recording and say why.
+    @MainActor
+    private func abandon(_ reason: String) {
+        talking = false
+        live = false
+        buffered = []
+        phase = .idle
+        startedAt = nil
+        notice = reason
+        ble.stopRecording()
     }
 
     private func startPlayback(into mic: AudioDeviceID) {
@@ -139,10 +174,16 @@ final class DictationController: ObservableObject {
         phase = .finishing
         await sleep(ms: Self.tailMs)
         await startTask?.value
+        guard talking else { finishing = false; return }   // the start was abandoned
         talking = false
         live = false
         await player?.drain(timeout: 5)
-        releaseHotkey()
+        if hexActive {
+            hexActive = false
+            do { try await HexControl.stopDictation() } catch { notice = error.localizedDescription }
+        } else {
+            releaseHotkey()
+        }
         await sleep(ms: 300)
         player?.stop()
         player = nil

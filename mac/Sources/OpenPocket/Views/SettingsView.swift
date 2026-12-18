@@ -39,15 +39,21 @@ struct SettingsView: View {
                 Row(title: "Dictation app", detail: "Transcribes your voice. Open Pocket only hands it the audio.") {
                     DictationAppMenu()
                 }
-                Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.name). Click, then press the shortcut or tap either Option key.") {
-                    ShortcutRecorder(shortcut: Binding(get: { model.settings.shortcut }, set: { model.settings.shortcut = $0 }))
-                }
-                Row(title: "Hotkey style", detail: "Your Pocket presses stay the same either way.") {
-                    Segmented(selection: Binding(get: { model.settings.style }, set: { model.settings.style = $0 }),
-                              options: HotkeyStyle.allCases.map { ($0, $0.label) })
-                }
-                Row(title: "Its microphone", detail: "Set to System default. Open Pocket swaps in Pocket Mic while you talk.") {
-                    Text("System default").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.chipGreenText)
+                if model.settings.app.viaHex {
+                    Row(title: "Hex", detail: "Open Pocket asks Hex to dictate from Pocket Mic for each press. Your Hex microphone and shortcut stay as they are.") {
+                        HexSetup().frame(maxWidth: 300, alignment: .trailing)
+                    }
+                } else {
+                    Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.name). Click, then press the shortcut or tap either Option key.") {
+                        ShortcutRecorder(shortcut: Binding(get: { model.settings.shortcut }, set: { model.settings.shortcut = $0 }))
+                    }
+                    Row(title: "Hotkey style", detail: "Your Pocket presses stay the same either way.") {
+                        Segmented(selection: Binding(get: { model.settings.style }, set: { model.settings.style = $0 }),
+                                  options: HotkeyStyle.allCases.map { ($0, $0.label) })
+                    }
+                    Row(title: "Its microphone", detail: "Set to System default. Open Pocket swaps in Pocket Mic while you talk.") {
+                        Text("System default").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.chipGreenText)
+                    }
                 }
                 Row(title: "Reduce boominess", detail: "Cuts low rumble when the Pocket is close to your mouth.") {
                     Switch(isOn: Binding(get: { model.settings.reduceBoom }, set: { model.settings.reduceBoom = $0 }), label: "Reduce boominess")

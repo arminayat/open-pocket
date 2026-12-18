@@ -12,8 +12,12 @@ struct DictationApp: Identifiable, Hashable {
         DictationApp(id: "openwhispr", name: "OpenWhispr", shortcut: .openWhispr, style: .toggle),
         DictationApp(id: "wisprflow", name: "Wispr Flow", shortcut: nil, style: .hold),
         DictationApp(id: "superwhisper", name: "Superwhisper", shortcut: nil, style: .toggle),
+        DictationApp(id: "hex", name: "Hex", shortcut: nil, style: .toggle),
         DictationApp(id: "other", name: "Other app", shortcut: nil, style: .toggle),
     ]
+
+    /// Hex is driven through its local API (`HexControl`): no hotkey, no input switch.
+    var viaHex: Bool { id == "hex" }
 
     static func find(_ id: String) -> DictationApp { all.first { $0.id == id } ?? all[0] }
 

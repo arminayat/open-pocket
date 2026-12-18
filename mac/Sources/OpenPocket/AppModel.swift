@@ -88,14 +88,37 @@ final class AppModel: ObservableObject {
         let m = PocketMicDriver.isLoaded
         if a != accessibility { accessibility = a }
         if m != micInstalled { micInstalled = m }
+        if settings.app.viaHex { refreshHex() }
     }
 
+    func refreshHex() {
+        Task { @MainActor in
+            let s = await HexControl.state()
+            if s != dictation.hexState { dictation.hexState = s }
+        }
+    }
+
+    @Published var hexError: String?
+
+    /// Turns on Hex's Labs › Pick the microphone from the CLI, on the person's click.
+    func enableHexMicLab() {
+        Task { @MainActor in
+            do { try await HexControl.enableMicLab(); hexError = nil }
+            catch { hexError = error.localizedDescription }
+            refreshHex()
+        }
+    }
+
+    /// Hex needs no hotkey, so Open Pocket presses no keys for it.
+    var accessibilityDone: Bool { accessibility || settings.app.viaHex }
+    var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.shortcut != nil }
+
     var setupComplete: Bool {
-        key != nil && micInstalled && accessibility && settings.shortcut != nil
+        key != nil && micInstalled && accessibilityDone && dictationAppDone
     }
 
     var setupStepsLeft: Int {
-        [key != nil, ble.status == .connected || key == nil, micInstalled, accessibility, settings.shortcut != nil]
+        [key != nil, ble.status == .connected || key == nil, micInstalled, accessibilityDone, dictationAppDone]
             .filter { !$0 }.count
     }
 

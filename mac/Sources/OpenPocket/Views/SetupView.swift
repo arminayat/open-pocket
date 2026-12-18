@@ -5,7 +5,7 @@ struct SetupView: View {
     @EnvironmentObject private var model: AppModel
 
     private var done: [Bool] {
-        [model.key != nil, model.ble.status == .connected, model.micInstalled, model.accessibility, model.settings.shortcut != nil]
+        [model.key != nil, model.ble.status == .connected, model.micInstalled, model.accessibilityDone, model.dictationAppDone]
     }
     private var current: Int { done.firstIndex(of: false) ?? done.count }
 
@@ -28,7 +28,9 @@ struct SetupView: View {
                     PocketMicSetup()
                     if let e = model.installError { Text(e).foregroundStyle(Palette.warn) }
                 }
-                step(3, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
+                step(3, "Allow Accessibility", detail: model.accessibility || !model.settings.app.viaHex
+                     ? "Allowed. Open Pocket can press your dictation app's hotkey."
+                     : "Not needed for Hex: Open Pocket asks Hex directly.") {
                     Text("Open Pocket presses your dictation app's hotkey for you, which macOS only allows with Accessibility. Turn on OpenPocket in the list that opens (called Device Control and Data Access on macOS 27).")
                     Button("Open System Settings") { Hotkey.openAccessibilitySettings() }
                         .buttonStyle(PrimaryButtonStyle())
@@ -36,7 +38,7 @@ struct SetupView: View {
                         .font(.system(size: 13)).foregroundStyle(Palette.muted)
                 }
                 step(4, "Choose your dictation app",
-                     detail: "OpenWhispr, Wispr Flow, Superwhisper or another app with a hotkey.") {
+                     detail: model.settings.app.viaHex ? "Hex, through its local API." : "OpenWhispr, Wispr Flow, Superwhisper, Hex or another app with a hotkey.") {
                     DictationAppSettings()
                 }
             }
@@ -128,11 +130,18 @@ struct DictationAppSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) { DictationAppMenu(); ShortcutRecorder(shortcut: shortcut) }
-            Segmented(selection: style, options: HotkeyStyle.allCases.map { ($0, $0.label) })
-            Text("Set the app's microphone to System default. Open Pocket swaps in Pocket Mic while you talk.")
-                .font(.system(size: 13)).foregroundStyle(Palette.muted)
+            if model.settings.app.viaHex {
+                DictationAppMenu()
+                HexSetup()
+            } else {
+                HStack(spacing: 10) { DictationAppMenu(); ShortcutRecorder(shortcut: shortcut) }
+                Segmented(selection: style, options: HotkeyStyle.allCases.map { ($0, $0.label) })
+                Text("Set the app's microphone to System default. Open Pocket swaps in Pocket Mic while you talk.")
+                    .font(.system(size: 13)).foregroundStyle(Palette.muted)
+            }
         }
+        .onAppear { if model.settings.app.viaHex { model.refreshHex() } }
+        .onChange(of: model.settings.appID) { _, _ in if model.settings.app.viaHex { model.refreshHex() } }
     }
 
     private var shortcut: Binding<Shortcut?> {
@@ -141,4 +150,28 @@ struct DictationAppSettings: View {
     private var style: Binding<HotkeyStyle> {
         Binding(get: { model.settings.style }, set: { model.settings.style = $0 })
     }
+}
+
+/// Hex is asked to dictate from Pocket Mic through its local API; its own microphone setting stays.
+struct HexSetup: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch model.dictation.hexState {
+            case .notRunning:
+                Text("Open Hex. Open Pocket talks to it on this Mac only; nothing is sent anywhere.")
+                Button("Check again") { model.refreshHex() }.buttonStyle(SecondaryButtonStyle(compact: true))
+            case .needsMicLab:
+                Text("Hex records each Pocket dictation from Pocket Mic without changing your Hex microphone. That needs Hex's Labs › Pick the microphone from the CLI.")
+                Button("Turn it on in Hex") { model.enableHexMicLab() }.buttonStyle(PrimaryButtonStyle())
+            case .ready:
+                Label("Hex is ready. Press the Pocket's button to dictate; Hex pastes the text as usual.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(Palette.chipGreenText)
+            }
+            if let e = model.hexError { Text(e).foregroundStyle(Palette.warn) }
+        }
+        .font(.system(size: 13))
+    }
+
 }

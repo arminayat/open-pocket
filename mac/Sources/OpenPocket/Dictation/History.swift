@@ -8,8 +8,8 @@ struct DictationEntry: Identifiable {
     let text: String?
 }
 
-/// Pocket dictations this app started, and (for OpenWhispr) the text it produced.
-/// OpenWhispr's history is only read, never written.
+/// Pocket dictations this app started, and (for OpenWhispr and Hex) the text it produced.
+/// Their histories are only read, never written.
 enum History {
     private static let key = "dictations"
 
@@ -19,14 +19,24 @@ enum History {
         UserDefaults.standard.set(Array(all.suffix(100)), forKey: key)
     }
 
-    static func recent(limit: Int = 6, readOpenWhispr: Bool) -> [DictationEntry] {
+    enum Source { case none, openWhispr, hex }
+
+    static func recent(limit: Int = 6, source: Source) -> [DictationEntry] {
         let sessions = (UserDefaults.standard.array(forKey: key) as? [[Double]] ?? []).suffix(limit).reversed()
         return sessions.compactMap { s in
             guard s.count == 2 else { return nil }
             let start = Date(timeIntervalSince1970: s[0])
             let end = Date(timeIntervalSince1970: s[1])
             return DictationEntry(date: start, seconds: end.timeIntervalSince(start),
-                                  text: readOpenWhispr ? openWhisprText(after: end) : nil)
+                                  text: text(source, start: start, end: end))
+        }
+    }
+
+    private static func text(_ source: Source, start: Date, end: Date) -> String? {
+        switch source {
+        case .none: return nil
+        case .openWhispr: return openWhisprText(after: end)
+        case .hex: return HexControl.text(start: start, end: end)
         }
     }
 

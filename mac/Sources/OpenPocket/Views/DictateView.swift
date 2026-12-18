@@ -37,7 +37,7 @@ struct DictateView: View {
     }
 
     private func reload() {
-        recentBox.value = History.recent(readOpenWhispr: model.settings.appID == "openwhispr")
+        recentBox.value = History.recent(source: model.settings.appID == "openwhispr" ? .openWhispr : model.settings.app.viaHex ? .hex : .none)
     }
 
     // MARK: Ready
@@ -127,9 +127,9 @@ struct DictateView: View {
                 }
                 .background(RoundedRectangle(cornerRadius: 14).fill(Palette.background))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.border))
-                Text(model.settings.appID == "openwhispr"
-                     ? "From OpenWhispr's history. Other dictation apps show time and length only."
-                     : "Time and length only. Text comes from OpenWhispr's history when you use OpenWhispr.")
+                Text(model.settings.appID == "openwhispr" || model.settings.app.viaHex
+                     ? "From \(model.settings.app.name)'s history. Other dictation apps show time and length only."
+                     : "Time and length only. Text comes from OpenWhispr's or Hex's history when you use one of them.")
                     .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
             }
         }
