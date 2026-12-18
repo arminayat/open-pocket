@@ -166,9 +166,22 @@ Pocket dictation into Hex from the installed build.
 **0.1.0 (202612181030)**. Not yet verified: transcribing a real iCloud recording from the installed,
 sandboxed build.
 
+2026-12-18: App Store Connect also lists **0.1.0 (202612181106)** (uploaded 11:09 UTC) in the internal
+group "Me", built from a commit that wasn't on GitHub when this was written.
+
+2026-12-18: from `main` at `2772797` (the step-by-step setup with drawings in front of the sign-in,
+pairing and iCloud Keychain key flow; mic switch-back; gesture presets, per-app actions and feedback;
+Release Pocket for iPhone and release on lock; battery notifications; the right-click menu),
+`mac/testflight.sh` uploaded **0.1.0 (202612181132)** (`Uploaded Open Pocket`) from a clean worktree.
+Apple processed it (VALID) and it is in testing in the internal group "Me". Through the API its What to
+Test was set to the copy below and the shared review notes were replaced with the copy below; the
+iPhone part now says the key is also kept in iCloud Keychain (both read back). It wasn't added to
+Beta users or submitted for Beta App Review, because none of its features have been tried with a real
+Pocket yet; neither were the other 2026-12-18 builds, so Beta users still has 202612091944.
+
 ### TestFlight copy
 
-The draft below is for the next upload, the first with the step-by-step setup (drawings, Sign in to Pocket first), microphone switch-back settings, gesture presets and per-app actions, gesture feedback, Release Pocket for iPhone, and low-battery notifications. It hasn't been set in App Store Connect. Earlier builds instructed testers to drag the driver. See [Pocket Mic recovery](../mac/README.md#repair-pocket-mic).
+The copy below went into use with 202612181132, the first build with the step-by-step setup (drawings, Sign in to Pocket first), microphone switch-back settings, gesture presets and per-app actions, gesture feedback, Release Pocket for iPhone, and low-battery notifications. Earlier builds instructed testers to drag the driver. See [Pocket Mic recovery](../mac/README.md#repair-pocket-mic).
 
 On 17 December 2026, a Mac running build 202612091944 had a 792-byte Finder alias in HAL after a restart. Copying the signed bundle from the installed app in Terminal and reloading Core Audio restored the two-channel 48 kHz input. The live app marked step 4 (Pocket Mic) complete. This verified driver detection only.
 
