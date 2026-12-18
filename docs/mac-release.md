@@ -138,6 +138,11 @@ it. Its Beta App Review submission was refused with `ANOTHER_BUILD_IN_REVIEW` (2
 Beta Review), so 202612071517 and this build still wait to be submitted. Not verified: the build with
 a real Pocket.
 
+2026-12-18: from branch `fix/mac-accessibility-sandbox` at `f7da27a` (Accessibility checked with the
+post-event permission, which works in the sandbox, so Setup's step ticks), `mac/testflight.sh` uploaded
+**0.1.0 (202612180912)** (`Uploaded Open Pocket`). Not yet verified: processing, the internal group
+"Me", and the Setup step ticking on an installed copy.
+
 ### TestFlight copy
 
 The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-step-4).
