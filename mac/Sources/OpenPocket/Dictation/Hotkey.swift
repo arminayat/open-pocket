@@ -76,15 +76,18 @@ enum HotkeyStyle: String, Codable, CaseIterable, Identifiable {
     var label: String { self == .toggle ? "Press to start and stop" : "Hold while talking" }
 }
 
-/// Presses the dictation app's hotkey. Needs Accessibility permission.
+/// Presses the dictation app's hotkey. Needs the Accessibility permission to post key events
+/// (shown as Device Control and Data Access on macOS 27).
 enum Hotkey {
-    static func isTrusted(prompt: Bool = false) -> Bool {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        return AXIsProcessTrustedWithOptions([key: prompt] as CFDictionary)
+    /// Open Pocket only posts key events, so it checks that permission. In the sandboxed TestFlight
+    /// build `AXIsProcessTrusted` stays false even with the toggle on; the post-event check doesn't.
+    static func isTrusted() -> Bool {
+        CGPreflightPostEventAccess() || AXIsProcessTrusted()
     }
 
     static func openAccessibilitySettings() {
-        _ = isTrusted(prompt: true)
+        // Adds Open Pocket to the list (and asks once) so the person only has to turn it on.
+        _ = CGRequestPostEventAccess()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }

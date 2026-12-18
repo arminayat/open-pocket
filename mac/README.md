@@ -71,7 +71,7 @@ The first line should start with `d` for directory. The second command should id
 ## Test dictation
 
 1. Open a blank note and confirm your dictation app can type using its own keyboard shortcut.
-2. In Open Pocket, click **Open System Settings** and allow **Open Pocket** under **Privacy & Security → Accessibility**. This lets it press hotkeys and media keys.
+2. In Open Pocket, click **Open System Settings** and allow **Open Pocket** under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press hotkeys and media keys.
 3. In **Settings → Dictation**, choose the app and click **Its hotkey**. For Option alone, press and release **Left Option** or **Right Option** to match your dictation app. For a combination, hold Option while pressing the other key. Press Esc to cancel. Match **Press to start and stop** or **Hold while talking** to the way the *keyboard* shortcut works. The Pocket button always uses two presses.
 4. In your dictation app, set the microphone to **System default**. Open Pocket switches the Mac’s input to Pocket Mic while you talk, then switches back.
 5. Put the recorder’s switch in **Normal** mode. Click in the note, press the side button once, speak, then press again. Your dictation app should insert the text at the cursor.

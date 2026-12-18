@@ -65,9 +65,11 @@ struct SetupView: View {
                     if let e = model.installError { Text(e).foregroundStyle(Palette.warn) }
                 }
                 step(4, "Allow Accessibility", detail: "Allowed. Open Pocket can press your dictation app's hotkey.") {
-                    Text("Open Pocket presses your dictation app's hotkey for you, which macOS only allows with Accessibility. Turn on Open Pocket in the list that opens.")
+                    Text("Open Pocket presses your dictation app's hotkey for you, which macOS only allows with Accessibility. Turn on OpenPocket in the list that opens (called Device Control and Data Access on macOS 27).")
                     Button("Open System Settings") { Hotkey.openAccessibilitySettings() }
                         .buttonStyle(PrimaryButtonStyle())
+                    Text("Already on and this step doesn't tick? Select OpenPocket, click −, then click Open System Settings again and turn it back on.")
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted)
                 }
                 step(5, "Choose your dictation app",
                      detail: "OpenWhispr, Wispr Flow, Superwhisper or another app with a hotkey.") {
