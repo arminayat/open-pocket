@@ -185,7 +185,11 @@ still looks for Hex inside the container.
 2026-12-18: the second Mac on 202612181132 was stuck on the wizard's Dictation app step with Hex
 "Not ready yet". With `68c29c0` rebased onto `8eb8ec6` (as `f0db15e`; a sandboxed ad-hoc probe read
 Hex's status again), `mac/testflight.sh` uploaded **0.1.0 (202612181156)**, the first build with both
-the step-by-step setup and the real home folder. Not yet verified on the installed build.
+the step-by-step setup and the real home folder. On the second Mac it found Hex (the step moved to
+"Turn it on in Hex"), but the click failed with "Hex didn't accept the request": the lab switch was
+sent as JSON `true`, and Hex's `settings-set` takes a string (HTTP 400 `invalid-control-command`,
+reproduced with an unknown key so no Hex setting changed). From `05aff9c` (value `"on"`),
+`mac/testflight.sh` uploaded **0.1.0 (202612181207)**. Not yet verified on the installed build.
 
 ### TestFlight copy
 
