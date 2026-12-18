@@ -151,6 +151,10 @@ iPhone archive's application identifier is `G6WL4CPNV3.com.nestorcodecrafters.op
 access group both apps use. Not yet verified: Pocket sign-in in the browser, pairing a reset Pocket,
 and the key reaching another Mac or the iPhone through iCloud Keychain.
 
+2026-12-18: from `6a4be93` (Hex as a dictation app through its local API, Hex history, read-only
+access to Hex's folder), `mac/testflight.sh` uploaded **0.1.0 (202612181008)**. Not yet verified: a
+Pocket dictation into Hex from the installed build.
+
 ### TestFlight copy
 
 The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-pocket-mic).
