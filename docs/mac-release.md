@@ -155,6 +155,10 @@ and the key reaching another Mac or the iPhone through iCloud Keychain.
 access to Hex's folder), `mac/testflight.sh` uploaded **0.1.0 (202612181008)**. Not yet verified: a
 Pocket dictation into Hex from the installed build.
 
+2026-12-18: from `0f761f7` (Transcribe with Hex in Recordings), `mac/testflight.sh` uploaded
+**0.1.0 (202612181030)**. Not yet verified: transcribing a real iCloud recording from the installed,
+sandboxed build.
+
 ### TestFlight copy
 
 The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-pocket-mic).
