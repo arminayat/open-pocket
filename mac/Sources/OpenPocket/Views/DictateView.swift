@@ -82,7 +82,8 @@ struct DictateView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("DICTATION APP").font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(Palette.muted)
                 Text(appName).font(Typeface.serif(28)).foregroundStyle(Palette.ink)
-                Text("\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())")
+                Text(model.settings.app.viaHex ? "Through Hex's local API, no hotkey"
+                                                : "\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())")
                     .font(.system(size: 13)).foregroundStyle(Palette.body)
                 Text(micLine)
                     .font(.system(size: 13)).foregroundStyle(model.micInstalled ? Palette.body : Palette.warn)
@@ -186,9 +187,9 @@ struct DictateView: View {
         HStack(spacing: 12) {
             statusCard("Pocket", "Streaming", "Voice mic\(model.ble.battery.map { " · \($0)%" } ?? "")", accent: true)
             statusCard("Mac input", AudioDevices.pocketMicName,
-                       model.settings.switchInput ? "Back to \(InputSwitch.returnName(choice: model.settings.returnInputUID)) after"
+                       model.settings.switchInput && !model.settings.app.viaHex ? "Back to \(InputSwitch.returnName(choice: model.settings.returnInputUID)) after"
                                                   : "\(appName) listens to it", accent: false)
-            statusCard("Dictation app", "\(appName) recording", "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
+            statusCard("Dictation app", "\(appName) recording", model.settings.app.viaHex ? "Started through its local API" : "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
         }
     }
 
@@ -208,6 +209,7 @@ struct DictateView: View {
 
     private var micLine: String {
         guard model.micInstalled else { return "Pocket Mic isn't installed" }
+        if model.settings.app.viaHex { return "Mic: Pocket Mic for Pocket dictations; Hex's own mic stays as it is" }
         guard model.settings.switchInput else { return "Mic: set \(appName) to Pocket Mic" }
         return "Mic: Pocket Mic while you talk, then \(InputSwitch.returnName(choice: model.settings.returnInputUID))"
     }
