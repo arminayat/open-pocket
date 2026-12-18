@@ -189,7 +189,9 @@ the step-by-step setup and the real home folder. On the second Mac it found Hex 
 "Turn it on in Hex"), but the click failed with "Hex didn't accept the request": the lab switch was
 sent as JSON `true`, and Hex's `settings-set` takes a string (HTTP 400 `invalid-control-command`,
 reproduced with an unknown key so no Hex setting changed). From `05aff9c` (value `"on"`),
-`mac/testflight.sh` uploaded **0.1.0 (202612181207)**. Not yet verified on the installed build.
+`mac/testflight.sh` uploaded **0.1.0 (202612181207)**. On the second Mac, Turn it on in Hex then
+showed "Hex is ready" and the wizard's Dictation app step completed. Not yet verified: a Pocket
+dictation through Hex.
 
 ### TestFlight copy
 
