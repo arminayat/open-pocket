@@ -195,6 +195,11 @@ through Hex (its text appeared in Recent dictations). From `99c6847` (Dictate's 
 local API instead of the unused hotkey and switch-back), `mac/testflight.sh` uploaded
 **0.1.0 (202612181214)**.
 
+2026-12-18: from `f3b8dfa` (setup asks for the dictation app before Accessibility; with Hex,
+Accessibility is optional, for gesture actions that press keys, with Skip), `mac/testflight.sh`
+uploaded **0.1.0 (202612181221)**. Checked in `--snapshot` renders with and without Hex; not yet
+checked on the installed build.
+
 ### TestFlight copy
 
 The copy below went into use with 202612181132, the first build with the step-by-step setup (drawings, Sign in to Pocket first), microphone switch-back settings, gesture presets and per-app actions, gesture feedback, Release Pocket for iPhone, and low-battery notifications. Earlier builds instructed testers to drag the driver. See [Pocket Mic recovery](../mac/README.md#repair-pocket-mic).
