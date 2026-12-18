@@ -43,7 +43,7 @@ struct OnboardingStepContent: View {
         case .account: return "Sign in to Pocket"
         case .connect: return "Connect your Pocket"
         case .mic: return "Install Pocket Mic"
-        case .accessibility: return model.settings.app.viaHex ? "Accessibility" : "Let Open Pocket press your hotkey"
+        case .accessibility: return model.settings.app.viaHex ? "Accessibility is optional with Hex" : "Let Open Pocket press your hotkey"
         case .app: return "Choose your dictation app"
         case .done: return model.setupComplete ? "You're set" : "Almost there"
         }
@@ -86,8 +86,8 @@ private struct WelcomeStep: View {
                 item("person.crop.circle", "Sign in to find your Pocket's key")
                 item("dot.radiowaves.left.and.right", "Connect over Bluetooth")
                 item("mic", "Install Pocket Mic, a virtual microphone")
-                item("keyboard", "Let Open Pocket press your dictation app's hotkey")
                 item("text.cursor", "Pick OpenWhispr, Wispr Flow, Superwhisper, Hex or another app")
+                item("keyboard", "Let Open Pocket press your app's hotkey (Hex doesn't need it)")
             }
         }
     }
@@ -156,20 +156,26 @@ private struct AccessibilityStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if model.settings.app.viaHex && !model.accessibility {
-                StatusLine(ok: true, text: "Not needed for Hex: Open Pocket asks Hex directly.")
-                Text("Gesture actions still press keys. Allow it here when you set those up.")
+            if model.settings.app.viaHex {
+                StatusLine(ok: true, text: "Hex doesn't need this: Open Pocket asks Hex directly.")
+                Text("Allow it only if you want gestures to press keys, like next slide, play or pause, or mute in Zoom. You can skip this and allow it later.")
             } else {
                 Text("When you press the Pocket's button, Open Pocket presses your dictation app's hotkey for you. macOS only allows that with Accessibility permission.")
             }
             if model.accessibility {
                 StatusLine(ok: true, text: "Allowed.")
             } else {
-                Button("Open System Settings") { Hotkey.openAccessibilitySettings() }.buttonStyle(PrimaryButtonStyle())
+                if model.settings.app.viaHex {
+                    Button("Allow for gestures") { Hotkey.openAccessibilitySettings() }.buttonStyle(SecondaryButtonStyle())
+                } else {
+                    Button("Open System Settings") { Hotkey.openAccessibilitySettings() }.buttonStyle(PrimaryButtonStyle())
+                }
                 Text("Turn on Open Pocket in the list that opens. On macOS 27 the list is Device Control and Data Access, and the app is listed as OpenPocket.")
                     .font(.system(size: 13)).foregroundStyle(Palette.muted)
-                Text("Already on and this step doesn't tick? Select it, click −, then click Open System Settings again and turn it back on.")
-                    .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                if !model.settings.app.viaHex {
+                    Text("Already on and this step doesn't tick? Select it, click −, then click Open System Settings again and turn it back on.")
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted)
+                }
             }
         }
     }

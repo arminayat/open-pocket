@@ -4,10 +4,11 @@ import Foundation
 
 /// The setup wizard's steps, in order.
 enum SetupStep: Int, CaseIterable {
-    case welcome, account, connect, mic, accessibility, app, done
+    // The app comes before Accessibility: Hex needs no Accessibility, so that step depends on the choice.
+    case welcome, account, connect, mic, app, accessibility, done
 
     /// The steps with something to do, shown in the wizard's progress bar.
-    static let tasks: [SetupStep] = [.account, .connect, .mic, .accessibility, .app]
+    static let tasks: [SetupStep] = [.account, .connect, .mic, .app, .accessibility]
 }
 
 /// Everything the views and the menu-bar icon read.
@@ -150,7 +151,8 @@ final class AppModel: ObservableObject {
 
     // MARK: - Setup
 
-    /// Hex needs no hotkey, so Open Pocket presses no keys for it.
+    /// Hex needs no hotkey, so Open Pocket presses no keys for it; Accessibility is then optional,
+    /// for gesture actions that press keys.
     var accessibilityDone: Bool { accessibility || settings.app.viaHex }
     var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.shortcut != nil }
 

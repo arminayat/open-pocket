@@ -92,7 +92,9 @@ struct OnboardingView: View {
                 Button("Start using Open Pocket") { model.closeSetup() }
                     .buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             default:
-                if model.isDone(step) {
+                if step == .accessibility && model.settings.app.viaHex && !model.accessibility {
+                    Button("Skip") { move(1) }.buttonStyle(SecondaryButtonStyle())
+                } else if model.isDone(step) {
                     Button("Continue") { move(1) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
                 } else {
                     Button("Skip for now") { move(1) }.buttonStyle(SecondaryButtonStyle())
@@ -128,7 +130,8 @@ struct OnboardingView: View {
                 : model.ble.status.label
             return Illustration.connect(connected: connected, value: value)
         case .mic: return Illustration.pocketMic(installed: model.micInstalled)
-        case .accessibility: return Illustration.hotkey(model.settings.shortcut, allowed: model.accessibilityDone)
+        // With Hex no hotkey is pressed, so the keys light up only once Accessibility is really allowed.
+        case .accessibility: return Illustration.hotkey(model.settings.shortcut, allowed: model.accessibility)
         case .app:
             let app = model.settings.app
             let detail = app.viaHex ? (model.dictation.hexState == .ready ? "Through its local API" : "Not ready yet")

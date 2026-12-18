@@ -63,8 +63,8 @@ enum Snapshots {
             ("3c-setup-account-saved", .account, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
             ("3d-setup-connect", .connect, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
             ("3e-setup-pocket-mic", .mic, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3f-setup-accessibility", .accessibility, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3g-setup-app", .app, "RRABCDEFGHIJKLFE", true, CGSize(width: 1180, height: 780)),
+            ("3f-setup-app", .app, "RRABCDEFGHIJKLFE", true, CGSize(width: 1180, height: 780)),
+            ("3g-setup-accessibility", .accessibility, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
             ("3h-setup-done", .done, "RRABCDEFGHIJKLFE", true, CGSize(width: 1180, height: 780)),
             ("3i-setup-account-small", .account, nil, false, CGSize(width: 900, height: 620)),
         ]

@@ -12,7 +12,7 @@ Use your Pocket as a microphone for dictation, tap it to run shortcuts, or liste
 
 ## Set up
 
-The first launch opens a five-step setup: **Account**, **Connect**, **Pocket Mic**, **Accessibility** and **Dictation app**. Each step has a drawing of what it does and turns green when it's done. Everything happens on the Mac, so you don't need the iPhone app. Click a step in the bar at the top to jump to it. **Set up later** closes the setup. Reopen it from **Set up** in the sidebar or **Settings → Run setup again**. A Mac that an earlier build already set up skips it.
+The first launch opens a five-step setup: **Account**, **Connect**, **Pocket Mic**, **Dictation app** and **Accessibility** (optional with Hex: only gesture actions that press keys need it). Each step has a drawing of what it does and turns green when it's done. Everything happens on the Mac, so you don't need the iPhone app. Click a step in the bar at the top to jump to it. **Set up later** closes the setup. Reopen it from **Set up** in the sidebar or **Settings → Run setup again**. A Mac that an earlier build already set up skips it.
 
 ![The Account step with Sign in to Pocket and a drawing of the key](../docs/images/mac-setup.png)
 
@@ -23,8 +23,8 @@ The first launch opens a five-step setup: **Account**, **Connect**, **Pocket Mic
    A sign-in or pairing key is saved only once the recorder accepts it, so the step turns green when the recorder connects. The TestFlight build then shares the key through iCloud Keychain. Your other Macs and Open Pocket on iPhone (same Apple Account, iCloud Keychain on) get it without any of these steps.
 2. **Connect.** Allow Bluetooth, keep the recorder close and press its button once if it’s asleep. Pocket connects to one device at a time. Disconnect it in Open Pocket on iPhone (**⋯ → Disconnect**) and quit the official Pocket app first. The step turns green when the battery level appears.
 3. **Pocket Mic.** Install the virtual microphone as described [below](#install-pocket-mic).
-4. **Accessibility.** Click **Open System Settings** and turn on Open Pocket under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press your dictation app’s hotkey. [Hex](#hex) doesn’t need it.
-5. **Dictation app.** Choose your app and its hotkey, as in [Test dictation](#test-dictation), or set up [Hex](#hex).
+4. **Dictation app.** Choose your app and its hotkey, as in [Test dictation](#test-dictation), or set up [Hex](#hex).
+5. **Accessibility.** Click **Open System Settings** and turn on Open Pocket under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press your dictation app’s hotkey. [Hex](#hex) doesn’t need it, so with Hex the step is optional: allow it only for gesture actions that press keys, or click **Skip**.
 
 Open Pocket contacts Pocket’s servers only while you sign in. It asks once for your account ID, keeps the derived key and discards the sign-in. Keep the key private, because anyone with it can connect to your recorder. Open Pocket clears the clipboard after a successful paste. To replace the key, use the **Key** menu in **Settings → Recorder**. If the connection stalls, use **Reconnect** in the same section.
 
