@@ -129,6 +129,17 @@ enum GestureAction: Codable, Equatable {
     }
 }
 
+/// An app a rule is limited to, by bundle ID; the name is for display.
+struct GestureApp: Codable, Hashable {
+    var bundleID: String
+    var name: String
+
+    static var frontmost: GestureApp? {
+        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
+        return GestureApp(bundleID: id, name: app.localizedName ?? id)
+    }
+}
+
 struct GestureRule: Codable, Identifiable, Equatable {
     var id = UUID()
     var gesture: GestureKind
@@ -136,9 +147,15 @@ struct GestureRule: Codable, Identifiable, Equatable {
     var minConfidence: Double = 0.6
     var action: GestureAction
     var enabled = true
+    var app: GestureApp?              // nil = any app; missing in rules saved before per-app rules
 
     var whenText: String {
         "\(gesture.label) · \(location?.rawValue ?? "anywhere") · ≥ \(Int((minConfidence * 100).rounded()))%"
+    }
+
+    /// Same gesture, spot and app: adding one replaces the other.
+    func sameSlot(as other: GestureRule) -> Bool {
+        gesture == other.gesture && location == other.location && app?.bundleID == other.app?.bundleID
     }
 }
 
@@ -205,11 +222,22 @@ final class GestureRuleStore: ObservableObject {
         if let data = try? JSONEncoder().encode(rules) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
 
-    /// The most specific enabled rule wins: one for a location beats one for anywhere.
-    func decide(kind: GestureKind, confidence: Double, location: TapLocation?, locationConfidence: Double) -> (GestureRule?, GestureOutcome) {
-        let candidates = rules.filter { $0.enabled && $0.gesture == kind }
-            .sorted { ($0.location != nil ? 0 : 1) < ($1.location != nil ? 0 : 1) }
+    /// The most specific enabled rule wins. Rules for the app in front replace rules for any app
+    /// for that gesture; then one for a spot on the Pocket beats one for anywhere.
+    func decide(kind: GestureKind, confidence: Double, location: TapLocation?, locationConfidence: Double,
+                app: GestureApp? = nil) -> (GestureRule?, GestureOutcome) {
+        let forGesture = rules.filter { $0.enabled && $0.gesture == kind }
+        let inApp = forGesture.filter { $0.app != nil && $0.app?.bundleID == app?.bundleID }
+        let candidates = (inApp.isEmpty ? forGesture.filter { $0.app == nil } : inApp).enumerated()
+            .sorted { a, b in
+                let (sa, sb) = (a.element.location != nil ? 0 : 1, b.element.location != nil ? 0 : 1)
+                return sa != sb ? sa < sb : a.offset < b.offset
+            }
+            .map(\.element)
         if candidates.isEmpty {
+            if !forGesture.isEmpty {
+                return (nil, .noRule("Your \(kind.label.lowercased()) actions are for other apps. Nothing set for \(app?.name ?? "this app")."))
+            }
             return (nil, .noRule("You have no action for \(kind.label.lowercased()). Add one under Actions."))
         }
         var unsure: GestureOutcome?

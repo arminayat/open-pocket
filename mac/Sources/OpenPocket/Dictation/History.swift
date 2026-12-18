@@ -63,3 +63,8 @@ enum History {
         return String(cString: c)
     }
 }
+
+extension DictationApp {
+    /// Where the dictation's text comes from: OpenWhispr's and Hex's histories; other apps show time only.
+    var history: History.Source { id == "openwhispr" ? .openWhispr : viaHex ? .hex : .none }
+}

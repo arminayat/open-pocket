@@ -74,7 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.dictation.releaseHotkey()
-        InputSwitch.release()
+        model.dictation.releaseInput()
     }
 
     // MARK: - Menu-bar icon
@@ -95,32 +95,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func statusClicked() {
         if NSApp.currentEvent?.type == .rightMouseUp {
-            statusItem.menu = makeMenu()
+            statusItem.menu = StatusMenu.make(model: model) { [weak self] in self?.openMainWindow() }
             statusItem.button?.performClick(nil)
             statusItem.menu = nil
         } else {
             openMainWindow()
         }
     }
-
-    private func makeMenu() -> NSMenu {
-        let menu = NSMenu()
-        let header = NSMenuItem(title: model.statusLine, action: nil, keyEquivalent: "")
-        header.isEnabled = false
-        menu.addItem(header)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Show Open Pocket", action: #selector(openFromMenu), keyEquivalent: "").target = self
-        let pause = NSMenuItem(title: "Pause dictation", action: #selector(togglePause), keyEquivalent: "")
-        pause.target = self
-        pause.state = model.settings.paused ? .on : .off
-        menu.addItem(pause)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Open Pocket", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        return menu
-    }
-
-    @objc private func openFromMenu() { openMainWindow() }
-    @objc private func togglePause() { model.settings.paused.toggle() }
 
     func openMainWindow() {
         NSApp.activate(ignoringOtherApps: true)

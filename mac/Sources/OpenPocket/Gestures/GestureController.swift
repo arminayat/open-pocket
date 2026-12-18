@@ -1,5 +1,5 @@
 import AVFoundation
-import Foundation
+import AppKit
 
 struct GestureEvent: Identifiable {
     let id = UUID()
@@ -11,6 +11,8 @@ struct GestureEvent: Identifiable {
     let latency: Double
     let detail: String
     let outcome: GestureOutcome
+    /// The app a per-app rule ran for.
+    var app: String? = nil
 }
 
 /// Live gestures from the Pocket's contact mic (side switch in call mode).
@@ -39,6 +41,8 @@ final class GestureController: ObservableObject {
     @Published private(set) var log: [GestureEvent] = []
     @Published private(set) var levels: [Float] = Array(repeating: 0, count: 90)
     let calibration = CalibrationRunner()
+    /// Each gesture's result, for the sound and banner.
+    var onEvent: ((GestureEvent) -> Void)?
 
     let rules: GestureRuleStore
     let location = LocationModel()
@@ -179,13 +183,15 @@ final class GestureController: ObservableObject {
         let loc = fingerprint.flatMap { location.predict($0) }
 
         let outcome: GestureOutcome
+        var ranFor: GestureApp?
         if calibration.isCollecting {
             calibration.handle(g, fingerprint: fingerprint)
             outcome = .calibrating("Calibration in progress. Actions are paused.")
         } else {
             let (rule, decided) = rules.decide(kind: g.kind, confidence: g.confidence,
                                                location: g.kind == .swipe ? nil : loc?.0,
-                                               locationConfidence: loc?.1 ?? 0)
+                                               locationConfidence: loc?.1 ?? 0, app: .frontmost)
+            ranFor = rule?.app
             if let rule, let error = rule.action.run() {
                 outcome = .failed(error)
             } else {
@@ -195,8 +201,9 @@ final class GestureController: ObservableObject {
 
         let event = GestureEvent(date: Date(), kind: g.kind, confidence: g.confidence,
                                  location: g.kind == .swipe ? nil : loc?.0, locationConfidence: loc?.1 ?? 0,
-                                 latency: latency, detail: g.detail, outcome: outcome)
+                                 latency: latency, detail: g.detail, outcome: outcome, app: ranFor?.name)
         last = event
+        onEvent?(event)
         log.insert(event, at: 0)
         if log.count > 30 { log.removeLast() }
         log_gesture(event)

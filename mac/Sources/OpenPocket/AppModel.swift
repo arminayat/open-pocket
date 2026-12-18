@@ -2,6 +2,14 @@ import AppKit
 import Combine
 import Foundation
 
+/// The setup wizard's steps, in order.
+enum SetupStep: Int, CaseIterable {
+    case welcome, account, connect, mic, accessibility, app, done
+
+    /// The steps with something to do, shown in the wizard's progress bar.
+    static let tasks: [SetupStep] = [.account, .connect, .mic, .accessibility, .app]
+}
+
 /// Everything the views and the menu-bar icon read.
 final class AppModel: ObservableObject {
     let settings = SettingsStore()
@@ -11,6 +19,9 @@ final class AppModel: ObservableObject {
     let gestures: GestureController
     /// Not forwarded into this model's changes: playback ticks shouldn't redraw every screen.
     let recordings = RecordingsStore(source: RecordingsStore.launchSource)
+    private let handoff: PocketHandoff
+    private let batteryWarnings: BatteryWarnings
+    private let feedback = GestureFeedback()
 
     @Published private(set) var key: String?
     /// Why the last typed or pasted key wasn't saved.
@@ -18,19 +29,29 @@ final class AppModel: ObservableObject {
     /// A key from sign-in or pairing that the Pocket hasn't accepted yet. It's saved only once it has.
     @Published private(set) var candidate: Candidate?
     @Published private(set) var signingIn = false
+    /// The account whose key the Pocket accepted after sign-in, for this session only; never saved.
+    @Published private(set) var accountLabel: String?
     @Published private(set) var accessibility = Hotkey.isTrusted()
     @Published private(set) var micInstalled = PocketMicDriver.isLoaded
+    /// The Mac's default input right now, refreshed every 2 seconds.
+    @Published private(set) var inputName: String?
+    @Published private(set) var inputIsPocketMic = false
     @Published var installError: String?
     @Published var installing = false
     @Published var pane: Pane = .dictate
+    @Published var setupStep: SetupStep = .welcome
+    @Published var hexError: String?
 
     var openMainWindow: (() -> Void)?
 
     /// Fills in sample state for `--snapshot` renders.
-    func applyPreview(key: String?, accessibility: Bool, micInstalled: Bool) {
+    func applyPreview(key: String?, accessibility: Bool, micInstalled: Bool, inputName: String? = "MacBook Pro Microphone",
+                      accountLabel: String? = nil) {
         self.key = key
         self.accessibility = accessibility
         self.micInstalled = micInstalled
+        self.inputName = inputName
+        self.accountLabel = accountLabel
     }
 
     struct Candidate {
@@ -48,6 +69,9 @@ final class AppModel: ObservableObject {
     init() {
         dictation = DictationController(settings: settings, ble: ble)
         gestures = GestureController(ble: ble, rules: rules)
+        handoff = PocketHandoff(ble: ble, settings: settings)
+        batteryWarnings = BatteryWarnings(settings: settings)
+        pane = settings.setupDismissed ? .dictate : .setup
         dictation.gesturesActive = { [unowned self] in self.gestures.isActive }
         ble.onEvent = { [unowned self] e in
             self.dictation.handle(event: e)
@@ -56,6 +80,9 @@ final class AppModel: ObservableObject {
         ble.onAudio = { [unowned self] d in
             self.dictation.handle(audio: d)
             self.gestures.handle(audio: d)
+        }
+        gestures.onEvent = { [unowned self] e in
+            self.feedback.show(e, sound: self.settings.gestureSound, banner: self.settings.gestureBanner)
         }
         for publisher in [settings.objectWillChange.eraseToAnyPublisher(),
                           ble.objectWillChange.eraseToAnyPublisher(),
@@ -78,16 +105,30 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async {
                 self.key = loaded
                 self.ble.start(key: loaded)
+                // Someone set up before the wizard existed never needs to see it. Hex counts as chosen
+                // even when it isn't running yet.
+                let configured = loaded != nil && self.micInstalled && self.accessibilityDone
+                    && (self.settings.app.viaHex || self.settings.shortcut != nil)
+                if configured && self.pane == .setup && self.setupStep == .welcome { self.closeSetup() }
             }
         }
+        handoff.start()
+        ble.$battery.removeDuplicates().sink { [weak self] in self?.batteryWarnings.update(level: $0) }.store(in: &bag)
+        ble.$status.filter { $0 == .connected }.sink { [weak self] _ in self?.batteryWarnings.connected() }.store(in: &bag)
+        refreshChecks()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.refreshChecks() }
     }
 
     func refreshChecks() {
         let a = Hotkey.isTrusted()
         let m = PocketMicDriver.isLoaded
+        let input = AudioDevices.defaultInput
+        let name = input.flatMap { AudioDevices.name($0) }
+        let onMic = input.map(AudioDevices.isPocketMic) ?? false
         if a != accessibility { accessibility = a }
         if m != micInstalled { micInstalled = m }
+        if name != inputName { inputName = name }
+        if onMic != inputIsPocketMic { inputIsPocketMic = onMic }
         if settings.app.viaHex { refreshHex() }
     }
 
@@ -98,8 +139,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    @Published var hexError: String?
-
     /// Turns on Hex's Labs › Pick the microphone from the CLI, on the person's click.
     func enableHexMicLab() {
         Task { @MainActor in
@@ -109,6 +148,8 @@ final class AppModel: ObservableObject {
         }
     }
 
+    // MARK: - Setup
+
     /// Hex needs no hotkey, so Open Pocket presses no keys for it.
     var accessibilityDone: Bool { accessibility || settings.app.viaHex }
     var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.shortcut != nil }
@@ -117,10 +158,33 @@ final class AppModel: ObservableObject {
         key != nil && micInstalled && accessibilityDone && dictationAppDone
     }
 
-    var setupStepsLeft: Int {
-        [key != nil, ble.status == .connected || key == nil, micInstalled, accessibilityDone, dictationAppDone]
-            .filter { !$0 }.count
+    func isDone(_ step: SetupStep) -> Bool {
+        switch step {
+        case .welcome: return true
+        case .account: return key != nil
+        case .connect: return ble.status == .connected
+        case .mic: return micInstalled
+        case .accessibility: return accessibilityDone
+        case .app: return dictationAppDone
+        case .done: return setupComplete
+        }
     }
+
+    var setupStepsLeft: Int { SetupStep.tasks.filter { !isDone($0) }.count }
+
+    /// Opens the wizard at the first step still to do.
+    func openSetup() {
+        setupStep = SetupStep.tasks.first { !isDone($0) } ?? .done
+        pane = .setup
+    }
+
+    /// Leaves the wizard; it won't open by itself again.
+    func closeSetup() {
+        settings.setupDismissed = true
+        pane = .dictate
+    }
+
+    // MARK: - Key and sign-in
 
     /// Saves a typed or pasted key and connects with it. Failures land in `keyError`.
     @discardableResult
@@ -136,6 +200,7 @@ final class AppModel: ObservableObject {
         }
         keyError = nil
         self.candidate = nil
+        accountLabel = nil
         key = Keystore.load()
         ble.reconnect(with: key)
         return true
@@ -183,6 +248,7 @@ final class AppModel: ObservableObject {
                     return
                 }
                 key = Keystore.load()
+                if case .account(let label) = c.source { accountLabel = label } else { accountLabel = nil }
             }
             // Share the key that works with the iPhone and other Macs.
             if let k = key {
@@ -234,6 +300,11 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.refreshChecks() }
         }
     }
+
+    // MARK: - Status
+
+    /// At or under the level that sends the first battery warning.
+    var batteryLow: Bool { ble.battery.map { $0 <= BatteryWarnings.lowLevel } ?? false }
 
     enum IconState { case connected, listening, disconnected, attention }
 

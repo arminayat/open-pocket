@@ -50,11 +50,36 @@ enum AudioDevices {
         allIDs().first { self.uid($0) == uid }
     }
 
+    static let pocketMicUID = "heypocket.PocketMic"
+
     static var pocketMic: AudioDeviceID? {
         // Dictation writes to the driver’s output and the other app reads its input.
-        guard let id = device(uid: "heypocket.PocketMic"),
+        guard let id = device(uid: pocketMicUID),
               channelCount(id, input: true) > 0, channelCount(id, input: false) > 0 else { return nil }
         return id
+    }
+
+    static func isPocketMic(_ id: AudioDeviceID) -> Bool { uid(id) == pocketMicUID }
+
+    static func transport(_ id: AudioDeviceID) -> UInt32 {
+        var addr = address(kAudioDevicePropertyTransportType)
+        var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr else { return 0 }
+        return value
+    }
+
+    /// Microphones other than Pocket Mic: built-in first, virtual and combined devices last.
+    static func inputs() -> [AudioDeviceID] {
+        let all = allIDs().filter { channelCount($0, input: true) > 0 && !isPocketMic($0) }
+        func rank(_ id: AudioDeviceID) -> Int {
+            switch transport(id) {
+            case kAudioDeviceTransportTypeBuiltIn: return 0
+            case kAudioDeviceTransportTypeVirtual, kAudioDeviceTransportTypeAggregate, kAudioDeviceTransportTypeAutoAggregate: return 2
+            default: return 1
+            }
+        }
+        return (0...2).flatMap { r in all.filter { rank($0) == r } }
     }
 
     static var defaultInput: AudioDeviceID? {
@@ -75,37 +100,51 @@ enum AudioDevices {
     }
 }
 
-/// Switches the default input to Pocket Mic and back. The device to return to is
+/// Switches the default input to Pocket Mic for a dictation and back. The input in use before is
 /// saved first, so a crash mid-dictation is undone on the next launch.
 enum InputSwitch {
-    private static let key = "restoreInputUID"
+    private static let savedKey = "restoreInputUID"
 
     static func engage(_ mic: AudioDeviceID) {
         if let current = AudioDevices.defaultInput, current != mic, let uid = AudioDevices.uid(current) {
-            UserDefaults.standard.set(uid, forKey: key)
+            UserDefaults.standard.set(uid, forKey: savedKey)
         }
         AudioDevices.setDefaultInput(mic)
     }
 
+    /// Where the input goes after dictating: the chosen mic, else the one in use before (saved when
+    /// dictation starts; the current one before that), else the built-in mic, else any other.
+    /// Never Pocket Mic, so dictation can't leave the Mac on it.
+    static func returnTarget(choice: String?) -> AudioDeviceID? {
+        let saved = UserDefaults.standard.string(forKey: savedKey)
+        let current = AudioDevices.defaultInput.flatMap { AudioDevices.uid($0) }
+        for uid in [choice, saved, current].compactMap({ $0 }) {
+            if let id = AudioDevices.device(uid: uid), !AudioDevices.isPocketMic(id),
+               AudioDevices.channelCount(id, input: true) > 0 { return id }
+        }
+        return AudioDevices.inputs().first
+    }
+
     /// Name of the input that comes back after dictation.
-    static var restoreName: String {
-        if let uid = UserDefaults.standard.string(forKey: key), let id = AudioDevices.device(uid: uid),
-           let name = AudioDevices.name(id) { return name }
-        return AudioDevices.defaultInput.flatMap { AudioDevices.name($0) } ?? "your usual mic"
+    static func returnName(choice: String?) -> String {
+        returnTarget(choice: choice).flatMap { AudioDevices.name($0) } ?? "your usual mic"
     }
 
-    static func release() {
-        defer { UserDefaults.standard.removeObject(forKey: key) }
-        guard let uid = UserDefaults.standard.string(forKey: key),
-              let id = AudioDevices.device(uid: uid) else { return }
-        AudioDevices.setDefaultInput(id)
+    /// Moves the input off Pocket Mic. Leaves it alone if someone picked another input meanwhile.
+    static func release(choice: String?) {
+        defer { UserDefaults.standard.removeObject(forKey: savedKey) }
+        if let current = AudioDevices.defaultInput, !AudioDevices.isPocketMic(current) { return }
+        guard let target = returnTarget(choice: choice) else { return }
+        AudioDevices.setDefaultInput(target)
     }
 
-    /// Call at launch: undo a switch left behind by a crash.
-    static func recover() {
-        if UserDefaults.standard.string(forKey: key) != nil {
-            log.info("restoring default input left switched by a previous run")
-            release()
+    /// Call at launch: undo a switch a crash left behind. With switching on, Pocket Mic is never the
+    /// input between dictations, so finding it there (an older version's leftover) is undone too.
+    static func recover(choice: String?, switching: Bool) {
+        let stuck = AudioDevices.defaultInput.map(AudioDevices.isPocketMic) ?? false
+        if UserDefaults.standard.string(forKey: savedKey) != nil || (switching && stuck) {
+            log.info("moving the default input off Pocket Mic, left there by a previous run")
+            release(choice: choice)
         }
     }
 }

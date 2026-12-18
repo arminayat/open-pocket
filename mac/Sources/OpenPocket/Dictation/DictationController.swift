@@ -33,6 +33,8 @@ final class DictationController: ObservableObject {
     private var startTask: Task<Void, Never>?
     private var finishing = false
     private var hexActive = false
+    /// This dictation moved the Mac's input to Pocket Mic and must move it back.
+    private var switchedInput = false
 
     private static let settleMs = 150    // let CoreAudio apply the input switch
     private static let micOpenMs = 350   // the dictation app needs a moment to open its mic
@@ -41,7 +43,7 @@ final class DictationController: ObservableObject {
     init(settings: SettingsStore, ble: PocketBLE) {
         self.settings = settings
         self.ble = ble
-        InputSwitch.recover()
+        InputSwitch.recover(choice: settings.returnInputUID, switching: settings.switchInput)
     }
 
     /// True while gestures own call mode; side-button presses there aren't dictation.
@@ -111,6 +113,7 @@ final class DictationController: ObservableObject {
         startedAt = Date()
         targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
         let style = settings.style
+        let switching = settings.switchInput
         log.info("dictation start")
         startTask = Task { @MainActor in
             if viaHex {
@@ -120,8 +123,11 @@ final class DictationController: ObservableObject {
                 }
                 self.hexActive = true
             } else if let shortcut {
-                InputSwitch.engage(mic)
-                await sleep(ms: Self.settleMs)
+                if switching {
+                    self.switchedInput = true
+                    InputSwitch.engage(mic)
+                    await sleep(ms: Self.settleMs)
+                }
                 self.activeHotkey = (shortcut, style)
                 Hotkey.begin(shortcut, style: style)
             }
@@ -188,13 +194,20 @@ final class DictationController: ObservableObject {
         player?.stop()
         player = nil
         decoder = nil
-        InputSwitch.release()
+        releaseInput()
         if let startedAt { History.record(start: startedAt, end: Date()) }
         log.info("dictation sent (\(reason, privacy: .public))")
         phase = .idle
         startedAt = nil
         levels = Array(repeating: 0, count: levels.count)
         finishing = false
+    }
+
+    /// Moves the Mac's input back if this dictation switched it.
+    func releaseInput() {
+        guard switchedInput else { return }
+        switchedInput = false
+        InputSwitch.release(choice: settings.returnInputUID)
     }
 
     func releaseHotkey() {

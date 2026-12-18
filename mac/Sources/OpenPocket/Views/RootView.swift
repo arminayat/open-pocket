@@ -7,15 +7,11 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ShellView()
-            .ignoresSafeArea()
-            .onAppear {
-                model.openMainWindow = { openWindow(id: "main") }
-                if !model.setupComplete { model.pane = .setup }
-            }
-            .onChange(of: model.setupComplete) { _, done in
-                if done && model.pane == .setup { model.pane = .dictate }
-            }
+        Group {
+            if model.pane == .setup { OnboardingView() } else { ShellView() }
+        }
+        .ignoresSafeArea()
+        .onAppear { model.openMainWindow = { openWindow(id: "main") } }
     }
 }
 
@@ -28,7 +24,7 @@ struct ShellView: View {
             Rectangle().fill(Palette.border).frame(width: 1)
             Group {
                 switch model.pane {
-                case .setup: SetupView()
+                case .setup: OnboardingView()
                 case .dictate: DictateView()
                 case .recordings: RecordingsView()
                 case .gestures: GesturesView()
@@ -52,7 +48,7 @@ struct Sidebar: View {
         VStack(alignment: .leading, spacing: 2) {
             Logo().padding(.horizontal, 10).padding(.top, 46).padding(.bottom, 18)
             if !model.setupComplete {
-                item(.setup, "Set up", "checklist", badge: model.setupStepsLeft)
+                item(.setup, "Set up", "checklist", badge: model.setupStepsLeft) { model.openSetup() }
             }
             item(.dictate, "Dictate", "mic")
             item(.recordings, "Recordings", "waveform.path")
@@ -65,7 +61,7 @@ struct Sidebar: View {
                     .frame(width: 8, height: 8)
                 Text(listening ? "Listening" : footer)
                     .font(.system(size: 12, weight: listening ? .semibold : .regular))
-                    .foregroundStyle(listening ? Palette.orangeText : Palette.muted)
+                    .foregroundStyle(listening ? Palette.orangeText : model.batteryLow ? Palette.warn : Palette.muted)
                     .lineLimit(1)
             }
             .padding(.horizontal, 10)
@@ -81,9 +77,10 @@ struct Sidebar: View {
         return [name, model.ble.battery.map { "\($0)%" }].compactMap { $0 }.joined(separator: " · ")
     }
 
-    private func item(_ pane: Pane, _ title: String, _ icon: String, badge: Int = 0, also: [Pane] = []) -> some View {
+    private func item(_ pane: Pane, _ title: String, _ icon: String, badge: Int = 0, also: [Pane] = [],
+                      open: (() -> Void)? = nil) -> some View {
         let selected = model.pane == pane || also.contains(model.pane)
-        return Button { model.pane = pane } label: {
+        return Button { if let open { open() } else { model.pane = pane } } label: {
             HStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 15, weight: .regular)).frame(width: 18)
                 Text(title).font(.system(size: 14, weight: selected ? .semibold : .regular))

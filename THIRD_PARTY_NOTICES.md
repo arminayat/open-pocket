@@ -36,3 +36,11 @@ SOFTWARE.
 `mac/Resources/Fonts/InstrumentSerif-Regular.ttf` is from https://github.com/google/fonts
 (ofl/instrumentserif), Copyright 2022 The Instrument Serif Project Authors, under the
 SIL Open Font License 1.1; see `mac/Resources/Fonts/OFL.txt`.
+
+# Isometric technical drawing skill
+
+`mac/Sources/OpenPocket/Views/Isometric.swift` is a Swift port of the projection kernel
+(`skills/isometric-technical-drawing/scripts/isometric.js`) from https://github.com/Smintfy/skills
+(commit 1cb584c4505c3db2776c5bdee6e7189f335b980e). It keeps the kernel's function names, as the
+skill's instructions ask. The shading roles in `IsoDrawing.swift` follow the same skill. That
+repository has no license file.

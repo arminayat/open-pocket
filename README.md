@@ -48,22 +48,23 @@ You can download, listen and take notes without an AI account. Open Pocket has n
 
 For dictation, use macOS 14 or later and install a dictation app such as Hex, OpenWhispr, Wispr Flow or Superwhisper. Check that its keyboard shortcut works in a text editor. If you only want to read your library, skip to [iCloud Drive](#icloud-drive).
 
-1. **Get your Pocket’s key.** No iPhone needed. In **Set up**, choose one:
-   - **Sign in to Pocket** with the account you activated the recorder with. Your browser opens; the Mac uses that account’s key, so the official Pocket app keeps working.
+Install the Mac app from the [TestFlight invitation](https://testflight.apple.com/join/qkq1GB2v). Its five-step setup runs entirely on the Mac, with a drawing for each step. You don’t need the iPhone app.
+
+1. **Sign in.** Click **Sign in to Pocket** and use the account that activated your recorder. Your browser opens; the Mac uses that account’s key, so the official Pocket app keeps working. Under **Other ways to add the key** you can instead:
    - **Pair my Pocket** after a hardware reset (triple-click the side button, then hold it until the red blinking stops). The Mac gives it a new key. The official Pocket app then can’t connect until you pair the recorder there again.
    - **Paste key** from Open Pocket on iPhone (**Settings → Open Pocket for Mac → Copy key**) or another Mac.
 
-   With iCloud Keychain on, the TestFlight apps share the key the recorder accepted: your other Macs and your iPhone (same Apple Account) pick it up by themselves. Anyone with this key can connect to your recorder.
-2. **Connect.** Pocket connects to one device at a time, so close the official app and, in the iPhone app, tap **⋯ → Disconnect** on the recorder card. Allow Bluetooth on the Mac, wake Pocket and wait for **Find and connect** to turn green.
-3. **Install Pocket Mic.** When you’re off any calls, choose **Copy agent prompt** and paste it into an agent that can run commands on your Mac. Or choose **Copy command & open Terminal**, press **⌘V**, then Return. Approve the macOS dialog yourself. Audio pauses briefly and step 3 turns green when the driver loads. [See the setup screen and instructions for older builds](mac/README.md#install-pocket-mic).
+   The key is saved once the recorder accepts it. With iCloud Keychain on, the TestFlight apps share that key: your other Macs and your iPhone (same Apple Account) pick it up by themselves. Anyone with this key can connect to your recorder.
+2. **Connect.** Pocket connects to one device at a time, so close the official app and, in the iPhone app, tap **⋯ → Disconnect** on the recorder card. Allow Bluetooth on the Mac and wake Pocket. The step turns green when it connects.
+3. **Install Pocket Mic.** When you’re off any calls, choose **Copy agent prompt** and paste it into an agent that can run commands on your Mac. Or choose **Copy command & open Terminal**, press **⌘V**, then Return. Approve the macOS dialog yourself. Audio pauses briefly and the step turns green when the driver loads. [See the setup screen and instructions for older builds](mac/README.md#install-pocket-mic).
 4. **Allow Accessibility.** Click **Open System Settings** and enable **Open Pocket** under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**) so it can press your dictation hotkey.
-5. **Match the hotkey.** With [Hex](mac/README.md#hex), skip this and step 4: choose Hex, click **Turn it on in Hex**, and Open Pocket asks Hex to dictate from Pocket Mic directly. For other apps: Choose your dictation app, shortcut and hotkey style in Open Pocket. Set the dictation app’s microphone to **System default**. Open Pocket switches to Pocket Mic while you speak and restores your usual input afterward.
+5. **Match the hotkey.** With [Hex](mac/README.md#hex), skip this and step 4: choose Hex, click **Turn it on in Hex**, and Open Pocket asks Hex to dictate from Pocket Mic directly. For other apps, choose your dictation app, shortcut and hotkey style in Open Pocket. Set the dictation app’s microphone to **System default**. Open Pocket switches to Pocket Mic while you speak and switches back afterward. **Settings → Microphone** chooses which mic it returns to.
 
 **Try it.** Put the side switch in **Normal** mode. Click in a blank note, press the Pocket’s side button, speak, then press again. Your dictation app should type into the note.
 
 ### Use gestures
 
-Switch to **Call** mode and turn on **Gestures**. Tap the back twice for play/pause or three times for the next track. Use **Set up actions** to change the defaults or **Teach Open Pocket your taps** to calibrate tap locations.
+Switch to **Call** mode and turn on **Gestures**. Tap the back twice for play/pause or three times for the next track. In **Set up actions**, add a preset for media, slides in Keynote and PowerPoint, or Zoom, Teams and Slack calls. You can also give each app its own actions. A quiet tick and a short label confirm each action. **Teach Open Pocket your taps** calibrates tap locations.
 
 **While gestures are on, Pocket records audio and keeps that recording on the recorder.** Turn gestures off when you’re done. See the [Mac guide](mac/README.md) for calibration, shortcuts and differences between builds.
 
@@ -102,7 +103,7 @@ Each recording has a folder with the MP3, metadata and any saved transcripts, su
 | Problem | What to try |
 | --- | --- |
 | Pocket doesn’t answer | Close the official app, disconnect the other device, wake the recorder and retry. On iPhone use **Settings → ⋯ → Reconnect**. |
-| Pocket sign-in fails | Under **Advanced connection**, try **Personal API key** from Pocket’s **Settings → Developer → API Keys**, or **Device key** if you already have the 16-character key. On Mac, if the recorder rejects your account’s key it was paired with another key: paste that key, or reset the recorder and use **Pair my Pocket**. |
+| Pocket sign-in fails | On iPhone, under **Advanced connection**, try **Personal API key** from Pocket’s **Settings → Developer → API Keys**, or **Device key** if you already have the 16-character key. On Mac, if the recorder rejects your account’s key, it was paired with another key: paste that key, or reset the recorder and use **Pair my Pocket** under **Other ways to add the key**. To replace a key later, use the **Key** menu in **Settings → Recorder**. |
 | **Open Pocket for Mac** is missing on iPhone | Connect and verify the recorder first. The row appears under the recorder card after Pocket accepts your key. |
 | The Pocket Mic step stays gray after a restart | A Finder alias survives restarts. The [Pocket Mic installer](mac/README.md#repair-pocket-mic) can replace it and check the device. |
 | The button starts recording but no text appears | Check **Normal** mode, Accessibility, the hotkey style and **System default** input. [Test dictation](mac/README.md#test-dictation). |
@@ -112,7 +113,7 @@ Still stuck? Use TestFlight feedback or email [hi@arminayat.com](mailto:hi@armin
 
 ### Frequently asked questions
 
-**How do I switch back to iPhone?** Quit Open Pocket on the Mac to release Bluetooth. On iPhone, choose **Settings → ⋯ → Reconnect** on the recorder card. You can keep the key on both devices.
+**How do I switch back to iPhone?** Right-click the Mac’s menu-bar icon and choose **Release Pocket for iPhone**, or lock the Mac. On iPhone, choose **Settings → ⋯ → Reconnect** on the recorder card. You can keep the key on both devices. On the Mac, **Connect to Pocket** or unlocking takes the recorder back.
 
 **Will I lose my downloads if I forget the recorder?** No. **Disconnect** releases Bluetooth. **Forget this recorder** also removes the saved connection, so you’ll need to set it up again. Both leave saved recordings on the iPhone.
 
@@ -129,7 +130,7 @@ Clone [arminayat/open-pocket](https://github.com/arminayat/open-pocket) and foll
 
 ## Privacy and license
 
-Open Pocket stores device credentials in Keychain. Signing in to Pocket doesn’t upload recordings. Your dictation app handles live audio under its own privacy terms. Read the [privacy notice](docs/privacy.md) before enabling cloud features. Only record, share or upload material you’re authorized to process.
+Open Pocket stores device credentials in Keychain. Signing in to Pocket, on iPhone or Mac, doesn’t upload recordings. Your dictation app handles live audio under its own privacy terms. Read the [privacy notice](docs/privacy.md) before enabling cloud features. Only record, share or upload material you’re authorized to process.
 
 [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md). The recorder protocol work builds on Shah Baig’s [Pocket Libre](https://github.com/shahcolate/pocket-libre/tree/42fad3b838b9507f25c6544875e2f4c8b07db763). Pocket Mic uses [libASPL](driver/third_party/libASPL).
 

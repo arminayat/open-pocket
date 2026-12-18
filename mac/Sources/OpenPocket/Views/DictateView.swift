@@ -37,7 +37,7 @@ struct DictateView: View {
     }
 
     private func reload() {
-        recentBox.value = History.recent(source: model.settings.appID == "openwhispr" ? .openWhispr : model.settings.app.viaHex ? .hex : .none)
+        recentBox.value = History.recent(source: model.settings.app.history)
     }
 
     // MARK: Ready
@@ -52,7 +52,12 @@ struct DictateView: View {
                         Chip(text: model.ble.status.label, tone: model.ble.status == .connected ? .green : .grey)
                         Spacer()
                         Menu {
-                            Button("Reconnect") { model.ble.reconnect(with: model.key) }
+                            if model.ble.released {
+                                Button("Connect") { model.ble.resume() }
+                            } else {
+                                Button("Reconnect") { model.ble.reconnect(with: model.key) }
+                                Button("Release for iPhone") { model.ble.release() }
+                            }
                             Button("Settings") { model.pane = .settings }
                         } label: {
                             Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
@@ -65,7 +70,7 @@ struct DictateView: View {
                     Text(model.ble.mode == .call ? "Switch: Call (contact mic)" : "Switch: Normal (voice)")
                         .font(.system(size: 13)).foregroundStyle(model.ble.mode == .call ? Palette.warn : Palette.body)
                     Spacer(minLength: 0)
-                    Text(deviceLine).font(.system(size: 13)).foregroundStyle(Palette.muted)
+                    Text(deviceLine).font(.system(size: 13)).foregroundStyle(model.batteryLow ? Palette.warn : Palette.muted)
                 }
                 .frame(minHeight: 131, maxHeight: .infinity)
             }
@@ -79,8 +84,9 @@ struct DictateView: View {
                 Text(appName).font(Typeface.serif(28)).foregroundStyle(Palette.ink)
                 Text("\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())")
                     .font(.system(size: 13)).foregroundStyle(Palette.body)
-                Text(model.micInstalled ? "Microphone: System default · Pocket Mic ready" : "Pocket Mic isn't installed")
+                Text(micLine)
                     .font(.system(size: 13)).foregroundStyle(model.micInstalled ? Palette.body : Palette.warn)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("Change") { model.pane = .settings }
                     .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
@@ -91,18 +97,25 @@ struct DictateView: View {
     }
 
     private var pressPanel: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(model.settings.paused ? "Dictation is paused" : "Press the side button to start")
-                .font(Typeface.serif(28)).foregroundStyle(Palette.ink)
-            Text(model.settings.paused
-                 ? "Resume from the menu-bar icon or Settings. Until then, presses just record on the Pocket."
-                 : "Hold the Pocket a few centimetres from your mouth and start talking right after the press.")
-                .font(.system(size: 14)).foregroundStyle(Palette.body).lineSpacing(3)
+        HStack(alignment: .center, spacing: 24) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.settings.paused ? "Dictation is paused" : "Press the side button to start")
+                    .font(Typeface.serif(28)).foregroundStyle(Palette.ink)
+                Text(model.settings.paused
+                     ? "Resume from the menu-bar icon or Settings. Until then, presses just record on the Pocket."
+                     : "Hold the Pocket a few centimetres from your mouth and start talking right after the press.")
+                    .font(.system(size: 14)).foregroundStyle(Palette.body).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            IsoDrawing(scene: Illustration.signalPath(connected: model.ble.status == .connected,
+                                                      micReady: model.micInstalled, listening: false), pad: 8)
+                .frame(width: 430, height: 220)
         }
-        .padding(.horizontal, 28).padding(.vertical, 24)
+        .padding(.leading, 28).padding(.trailing, 16).padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.tintBg))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.tintBorder))
+        .background(RoundedRectangle(cornerRadius: 16).fill(Palette.illustrationBg))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.border))
     }
 
     private var recentSection: some View {
@@ -172,7 +185,9 @@ struct DictateView: View {
     private var liveCards: some View {
         HStack(spacing: 12) {
             statusCard("Pocket", "Streaming", "Voice mic\(model.ble.battery.map { " · \($0)%" } ?? "")", accent: true)
-            statusCard("Mac input", AudioDevices.pocketMicName, "Back to \(InputSwitch.restoreName) after", accent: false)
+            statusCard("Mac input", AudioDevices.pocketMicName,
+                       model.settings.switchInput ? "Back to \(InputSwitch.returnName(choice: model.settings.returnInputUID)) after"
+                                                  : "\(appName) listens to it", accent: false)
             statusCard("Dictation app", "\(appName) recording", "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
         }
     }
@@ -190,6 +205,12 @@ struct DictateView: View {
     }
 
     // MARK: Helpers
+
+    private var micLine: String {
+        guard model.micInstalled else { return "Pocket Mic isn't installed" }
+        guard model.settings.switchInput else { return "Mic: set \(appName) to Pocket Mic" }
+        return "Mic: Pocket Mic while you talk, then \(InputSwitch.returnName(choice: model.settings.returnInputUID))"
+    }
 
     private var shortName: String {
         (model.ble.name ?? "Pocket").replacingOccurrences(of: #"_[0-9a-fA-F]{6,}$"#, with: "", options: .regularExpression)

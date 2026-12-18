@@ -46,6 +46,7 @@ enum Palette {
     static let listeningBorder = Color.dyn(0xF6D3C2, 0x6B3420)
     static let barIdle = Color.dyn(0xF2C3AC, 0x6B3420)
 
+    static let illustrationBg = Color.dyn(0xF6F6F7, 0x242427)
     static let tintBg = Color.dyn(0xF3F6FB, 0x1E2632)
     static let tintBorder = Color.dyn(0xDDE5F1, 0x33405A)
     static let link = Color.dyn(0x0B63CE, 0x5AA2FF)

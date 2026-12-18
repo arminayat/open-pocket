@@ -33,6 +33,13 @@ is killed at launch (exit 137; the same binary without the iCloud keys runs), so
 install runs it. Try the screen locally with the ad-hoc build and `--recordings-folder` instead
 ([mac/README.md](../mac/README.md)).
 
+Since 202612180951 (2026-12-18) the TestFlight entitlements also include
+`com.apple.security.network.client` for Sign in to Pocket, the account lookup and Hex's local API, and
+`com.apple.security.network.server` for the one-time `127.0.0.1` listener that receives the browser's
+sign-in callback. They aren't restricted: the export and upload accepted them with the existing
+profile. Since 202612181008 a read-only exception also covers `~/Library/Application Support/hex/`
+(Hex's history and `local-api.json`). Beta App Review hasn't seen any of them yet.
+
 What the Mac reads, all inside the container's `Documents/` and only after Recordings first opens:
 folder names (for titles), each `recording.json` (date, recorder timestamp, duration, size, audio
 checksum), `transcript-`, `summary-` and `note-<sha256>.json` (text, AI title, update time,
@@ -161,9 +168,9 @@ sandboxed build.
 
 ### TestFlight copy
 
-The draft below updates the steps for the next submission. Earlier builds instructed testers to drag the driver. See [step 4 recovery](../mac/README.md#repair-pocket-mic).
+The draft below is for the next upload, the first with the step-by-step setup (drawings, Sign in to Pocket first), microphone switch-back settings, gesture presets and per-app actions, gesture feedback, Release Pocket for iPhone, and low-battery notifications. It hasn't been set in App Store Connect. Earlier builds instructed testers to drag the driver. See [Pocket Mic recovery](../mac/README.md#repair-pocket-mic).
 
-On 17 December 2026, a Mac running build 202612091944 had a 792-byte Finder alias in HAL after a restart. Copying the signed bundle from the installed app in Terminal and reloading Core Audio restored the two-channel 48 kHz input. The live app marked step 4 complete. This verified driver detection only.
+On 17 December 2026, a Mac running build 202612091944 had a 792-byte Finder alias in HAL after a restart. Copying the signed bundle from the installed app in Terminal and reloading Core Audio restored the two-channel 48 kHz input. The live app marked step 4 (Pocket Mic) complete. This verified driver detection only.
 
 The earlier copy went into use with build 202612071517. 202612071201 had the Pocket Mic bullet "Install Pocket Mic: press
 Show Pocket Mic in Finder, drag it into the HAL folder that opens (Finder asks for your password),
@@ -173,19 +180,18 @@ report; 202611202203 also lacked the Recordings line and used the old name.
 
 What to Test:
 
-> Mac beta. You need an activated Pocket recorder and Open Pocket on your iPhone.
-> - New: Setup starts on your iPhone. Scan the QR code to get Open Pocket there and connect your Pocket. Then in its Settings › Open Pocket for Mac, tap Copy key, and click Paste key on the Mac (same Apple Account on both). Disconnect the Pocket on the iPhone (⋯ › Disconnect) so the Mac can connect. Typing the key still works.
-> - Install Pocket Mic in step 4. Paste the agent prompt into a local agent, or copy the command into Terminal and press Return. Approve the macOS dialog yourself. Audio briefly pauses. Check that the step turns green.
-> - Grant Accessibility so Open Pocket can press your dictation app's hotkey and media keys.
-> - Dictate: with the side switch in normal mode, press the side button, speak, press again, and check that your dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) types the text.
-> - Gestures: in call mode, turn gestures on and try 2 taps (play/pause) and 3 taps (next track), then your own actions. Optionally run Teach Open Pocket your taps.
-> - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear, that a new one shows up after your iPhone uploads it, and that audio plays (it downloads first).
-> - Report hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, a pasted key that isn't accepted, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
-
+> Mac beta. You need an activated Pocket recorder. Open Pocket on iPhone is optional.
+> - New: setup runs on the Mac in five steps, one screen each. Sign in to Pocket in your browser, connect your Pocket, install Pocket Mic, allow Accessibility and choose your dictation app. Check that each step turns green. Under Other ways to add the key, you can instead pair a reset Pocket or paste the key from Open Pocket on iPhone.
+> - Install Pocket Mic: paste the agent prompt into a local agent, or copy the command into Terminal and press Return. Approve the macOS dialog yourself. Audio briefly pauses.
+> - Dictate: with the side switch in normal mode, press the side button, speak, press again, and check that your dictation app (for example OpenWhispr, Wispr Flow, Superwhisper or Hex) types the text. Check that your Mac's input returns to your usual mic afterwards (Settings › Microphone). Hex needs no hotkey: click Turn it on in Hex once.
+> - Gestures: in call mode, turn gestures on and try 2 taps (play/pause) and 3 taps (next track). New: in Set up actions, add the Presentation remote or Meeting controls preset and try it in Keynote, PowerPoint, Zoom, Teams or Slack. A tick and a short label show what ran.
+> - New: right-click the menu-bar icon and choose Release Pocket for iPhone, then reconnect on your iPhone. Lock the Mac and check that your iPhone can connect, and that the Mac reconnects after you unlock. Allow notifications to get low-battery warnings at 20% and 10%.
+> - Recordings: with iCloud sync on in Open Pocket on your iPhone (same Apple Account as this Mac), open Recordings and check that your recordings, summaries, transcripts and notes appear and that audio plays (it downloads first). With Hex running, try Transcribe with Hex on one the iPhone hasn't transcribed.
+> - Report a sign-in that fails, hotkeys or media keys that don't fire, audio that doesn't reach Pocket Mic, a mic that doesn't switch back, and Bluetooth drops through TestFlight feedback. Don't include private recordings or your Pocket key.
 
 Review notes (appended to the iPhone notes; App Store Connect shares one set per app):
 
-> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key: Open Pocket on iPhone signs in to the owner's Pocket account and shows that key under Settings > Open Pocket for Mac, and the user copies it and pastes it once in the Mac's Setup, which stores it in the Mac's Keychain. The Mac app makes no network requests of its own. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect Setup, Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, or Superwhisper) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup offers a command that the tester or their local agent runs outside the app. It launches the bundled installer, which asks for administrator approval, installs the signed driver and restarts Core Audio. The app checks whether Pocket Mic appears with input and output channels. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content.
+> Mac (macOS build): Open Pocket for Mac also needs a physical, activated Pocket recorder, connected over Bluetooth, and the recorder's key. Setup's first step, Sign in to Pocket, opens Pocket's sign-in page in the browser (OAuth with PKCE; the app receives the result on a temporary 127.0.0.1 address, hence the network server entitlement), then asks Pocket's account service once for the account ID and derives the key; tokens are discarded. The key is kept in the Mac's Keychain once the recorder accepts it, and in iCloud Keychain so the user's iPhone and other Macs get it. The user can instead pair a hardware-reset recorder with a new random key, or paste the key copied from Open Pocket on iPhone (Settings > Open Pocket for Mac). These are the app's only internet requests. With Hex chosen as the dictation app, the app asks the running Hex through Hex's local API on 127.0.0.1 (port and token read from Hex's own folder, hence the read-only exception) to start and stop a dictation, or to transcribe a recording offline; nothing leaves the Mac. Recordings shows, read only, the recordings, transcripts, summaries and notes that Open Pocket on iPhone saved to its iCloud Drive folder when the user turned on iCloud sync there (same Apple Account); iCloud Drive transfers them, and without any it shows a short message. Without the hardware, the reviewer can open the app and inspect the setup steps (Set up later closes them), Dictate, Recordings, Gestures, and Settings. Dictation also needs the user's own dictation app (for example OpenWhispr, Wispr Flow, Superwhisper or Hex) and the bundled Pocket Mic audio driver: because the app is sandboxed, Setup offers a command that the tester or their local agent runs outside the app. It launches the bundled installer, which asks for administrator approval, installs the signed driver and restarts Core Audio. The app checks whether Pocket Mic appears with input and output channels. Accessibility permission is requested only to press the hotkeys and media keys the user configures; the app does not read screen content. Notifications are optional and only warn about the recorder's low battery.
 
 ## Not yet verified
 
@@ -197,6 +203,11 @@ Review notes (appended to the iPhone notes; App Store Connect shares one set per
   installed TestFlight build (202611221026, TestFlight-signed), copied into the HAL folder with
   `sudo cp -R`, didn't appear until `sudo killall coreaudiod`, then appeared within about 2 seconds
   (`system_profiler SPAudioDataType`), without a restart.
+- Sign in to Pocket against Pocket's live services, in any build: only the helpers and a local
+  redirect were checked offline (`mac/Tests/AccountChecks.swift`). In the TestFlight build, whether the
+  sandbox lets the loopback listener and the requests through with the network entitlements. Also
+  unverified: the step-by-step setup with a real Pocket, release on lock and reconnect on unlock, the
+  low-battery notifications, and per-app gestures and presets in the real meeting and slide apps.
 - In the notarized build: installing Pocket Mic (AppleScript `do shell script … with administrator
   privileges` under the hardened runtime), Accessibility hotkeys and Bluetooth on another Mac.
 - Recordings against the real container. Only the parser was checked, on a synthetic folder

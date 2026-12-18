@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Front view of the Pocket: a credit-card slab (54 × 86 mm) with LED, side button and engraved
@@ -117,22 +118,31 @@ struct DictationAppMenu: View {
                 Button(app.name) { model.settings.choose(app: app) }
             }
         } label: {
-            HStack {
-                Text(model.settings.app.name).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.muted)
-            }
-            .padding(.horizontal, 10)
-            .frame(width: 190, height: 36)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Palette.background))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
-            .contentShape(Rectangle())
+            SelectBox(text: model.settings.app.name, width: 190)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel("Dictation app, \(model.settings.app.name)")
+    }
+}
+
+/// The closed look of a pop-up menu: current value and a chevron.
+struct SelectBox: View {
+    var text: String
+    var width: CGFloat
+    var body: some View {
+        HStack {
+            Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1)
+            Spacer()
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.muted)
+        }
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 36)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.background))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
+        .contentShape(Rectangle())
     }
 }
 
@@ -146,6 +156,41 @@ struct Notice: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.warnBg))
+    }
+}
+
+/// A QR code to scan with the iPhone camera, black on white in either theme.
+struct QRCode: View {
+    let text: String
+    var size: CGFloat = 132
+
+    private static var cache: [String: NSImage] = [:]
+
+    var body: some View {
+        Group {
+            if let image = Self.image(text) {
+                Image(nsImage: image).interpolation(.none).resizable()
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: size, height: size)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.white))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.border))
+        .accessibilityLabel("QR code for \(text)")
+    }
+
+    private static func image(_ text: String) -> NSImage? {
+        if let cached = cache[text] { return cached }
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(text.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
+        let image = NSImage(cgImage: cg, size: output.extent.size)
+        cache[text] = image
+        return image
     }
 }
 

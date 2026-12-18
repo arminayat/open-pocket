@@ -19,7 +19,7 @@ struct GestureActionsView: View {
                     Button("‹ Playground") { model.pane = .gestures }
                         .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
                     Text("Gesture actions").font(Typeface.serif(44)).foregroundStyle(Palette.ink)
-                    Text("Pick a gesture, how sure Open Pocket must be, and what happens.")
+                    Text("Pick a gesture, the app it's for, how sure Open Pocket must be, and what happens.")
                         .font(.system(size: 15)).foregroundStyle(Palette.muted)
                 }
                 Spacer()
@@ -31,6 +31,8 @@ struct GestureActionsView: View {
                 .buttonStyle(PrimaryButtonStyle())
             }
 
+            GesturePresetCards()
+
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     VStack(spacing: 0) {
@@ -38,15 +40,18 @@ struct GestureActionsView: View {
                             Text("No actions yet.").font(.system(size: 14)).foregroundStyle(Palette.muted)
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(16)
                         }
-                        ForEach(Array(rules.enumerated()), id: \.element.id) { i, rule in
-                            ruleRow(rule)
-                            if i < rules.count - 1 { Rectangle().fill(Palette.divider).frame(height: 1) }
+                        ForEach(groups, id: \.key) { group in
+                            groupHeader(group.app)
+                            ForEach(group.rules) { rule in
+                                Rectangle().fill(Palette.divider).frame(height: 1)
+                                ruleRow(rule)
+                            }
                         }
                     }
                     .background(RoundedRectangle(cornerRadius: 16).fill(Palette.background))
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.border))
-                    Text("The most specific action wins: one for the top beats one for anywhere. Actions only run while gestures are on, in call mode.")
+                    Text("The most specific action wins: an app's own actions replace ones for any app, and one for the top beats one for anywhere. Actions only run while gestures are on, in call mode.")
                         .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -67,6 +72,33 @@ struct GestureActionsView: View {
                     model.rules.rules[i] = r
                 }
             })
+    }
+
+    /// Any app first, then each app by name; rules keep their order within a group.
+    private var groups: [(key: String, app: GestureApp?, rules: [GestureRule])] {
+        var keys: [String] = []
+        var byKey: [String: [GestureRule]] = [:]
+        for rule in rules {
+            let key = rule.app?.bundleID ?? ""
+            if byKey[key] == nil { keys.append(key) }
+            byKey[key, default: []].append(rule)
+        }
+        let names = Dictionary(rules.compactMap { r in r.app.map { ($0.bundleID, $0.name) } }, uniquingKeysWith: { a, _ in a })
+        return keys.sorted { a, b in
+            a.isEmpty != b.isEmpty ? a.isEmpty
+                : (names[a] ?? a).localizedCaseInsensitiveCompare(names[b] ?? b) == .orderedAscending
+        }
+        .map { key in (key, key.isEmpty ? nil : GestureApp(bundleID: key, name: names[key] ?? key), byKey[key] ?? []) }
+    }
+
+    private func groupHeader(_ app: GestureApp?) -> some View {
+        HStack(spacing: 8) {
+            AppIcon(bundleID: app?.bundleID, size: 16)
+            Text(app?.name ?? "Any app").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+            Spacer()
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .background(Palette.field)
     }
 
     private func ruleRow(_ rule: GestureRule) -> some View {
@@ -98,8 +130,14 @@ struct GestureActionsView: View {
     private func editor(_ rule: GestureRule) -> some View {
         let r = binding(rule.id)
         return VStack(alignment: .leading, spacing: 18) {
-            Text(rule.gesture.label + (rule.location.map { " at the \($0.rawValue)" } ?? ""))
+            Text(rule.gesture.label + (rule.location.map { " at the \($0.rawValue)" } ?? "") + (rule.app.map { " in \($0.name)" } ?? ""))
                 .font(Typeface.serif(28)).foregroundStyle(Palette.ink)
+
+            field("In which app") {
+                GestureAppMenu(app: r.app)
+                note(rule.app.map { "Only while \($0.name) is in front. Its actions replace ones for any app for this gesture." }
+                     ?? "Whichever app is in front.")
+            }
 
             field("Gesture") {
                 Segmented(selection: r.gesture, options: GestureKind.allCases.map { ($0, $0.label) })
@@ -133,7 +171,7 @@ struct GestureActionsView: View {
                             Button(k.label) { if rule.action.kind != k { r.wrappedValue.action = k.empty } }
                         }
                     } label: {
-                        selectBox(rule.action.kind.label, width: 230)
+                        SelectBox(text: rule.action.kind.label, width: 230)
                     }
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     actionValue(r)
@@ -178,7 +216,7 @@ struct GestureActionsView: View {
                 panel.directoryURL = URL(fileURLWithPath: "/Applications")
                 if panel.runModal() == .OK, let url = panel.url { r.wrappedValue.action = .openApp(path: url.path) }
             } label: {
-                selectBox(path.isEmpty ? "Choose app…" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, width: 180)
+                SelectBox(text: path.isEmpty ? "Choose app…" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent, width: 180)
             }
             .buttonStyle(.plain)
         case .runShortcut(let name):
@@ -186,7 +224,7 @@ struct GestureActionsView: View {
         case .media(let key):
             Menu {
                 ForEach(MediaKey.allCases) { k in Button(k.label) { r.wrappedValue.action = .media(k) } }
-            } label: { selectBox(key.label, width: 170) }
+            } label: { SelectBox(text: key.label, width: 170) }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         case .shell(let cmd):
             textBox("Command", Binding(get: { cmd }, set: { r.wrappedValue.action = .shell($0) }))
@@ -212,19 +250,6 @@ struct GestureActionsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.system(size: 12)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func selectBox(_ text: String, width: CGFloat) -> some View {
-        HStack {
-            Text(text).font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink).lineLimit(1)
-            Spacer()
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.muted)
-        }
-        .padding(.horizontal, 10)
-        .frame(width: width, height: 36)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Palette.background))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.controlBorder))
-        .contentShape(Rectangle())
     }
 
     private func textBox(_ placeholder: String, _ text: Binding<String>) -> some View {

@@ -16,7 +16,7 @@ enum Finish {
 /// Commands go to 001120a2 with response, like the vendor app, else to 001120a3.
 final class PocketBLE: NSObject, ObservableObject {
     enum Status: Equatable {
-        case bluetoothOff, unauthorized, noKey, searching, connecting, connected, keyRejected, notAnswering
+        case bluetoothOff, unauthorized, noKey, searching, connecting, connected, keyRejected, notAnswering, released
 
         var label: String {
             switch self {
@@ -28,6 +28,7 @@ final class PocketBLE: NSObject, ObservableObject {
             case .connected: return "Connected"
             case .keyRejected: return "Pocket rejected the key"
             case .notAnswering: return "Pocket isn't answering. Quit the official Pocket app"
+            case .released: return "Released for your iPhone"
             }
         }
     }
@@ -37,6 +38,8 @@ final class PocketBLE: NSObject, ObservableObject {
     @Published private(set) var battery: Int?
     @Published private(set) var firmware: String?
     @Published private(set) var mode: SwitchMode = .unknown
+    /// Let go so another device, like Open Pocket on iPhone, can connect. No reconnects until `resume()`.
+    @Published private(set) var released = false
 
     /// Every `MCU&…` message, plus "DISCONNECTED" when the link drops.
     var onEvent: ((String) -> Void)?
@@ -70,6 +73,7 @@ final class PocketBLE: NSObject, ObservableObject {
     }
 
     func reconnect(with newKey: String?) {
+        released = false
         drop()
         status = .searching
         start(key: newKey)
@@ -87,6 +91,22 @@ final class PocketBLE: NSObject, ObservableObject {
 
     func stopRecording() { send("STO") }
 
+    /// Disconnects and stays away, so the Pocket is free for the iPhone.
+    func release() {
+        guard !released else { return }
+        log.info("releasing the Pocket for another device")
+        released = true
+        drop()
+        status = .released
+    }
+
+    func resume() {
+        guard released else { return }
+        released = false
+        status = key == nil ? .noKey : .searching
+        if central?.state == .poweredOn { connectOrScan() }
+    }
+
     /// Sample state for `--snapshot` renders.
     func applyPreview(name: String, battery: Int, firmware: String, mode: SwitchMode) {
         self.name = name; self.battery = battery; self.firmware = firmware; self.mode = mode
@@ -97,6 +117,7 @@ final class PocketBLE: NSObject, ObservableObject {
 
     private func connectOrScan() {
         retry?.cancel()
+        guard !released else { return }
         guard let key, !key.isEmpty else { status = .noKey; return }
         if let p = peripheral, p.state == .connected || p.state == .connecting { return }
         if status != .notAnswering { status = .searching }
@@ -186,7 +207,7 @@ extension PocketBLE: CBCentralManagerDelegate {
         switch c.state {
         case .poweredOn: connectOrScan()
         case .unauthorized: status = .unauthorized
-        case .poweredOff: status = .bluetoothOff
+        case .poweredOff: if !released { status = .bluetoothOff }
         default: break
         }
     }
@@ -196,6 +217,7 @@ extension PocketBLE: CBCentralManagerDelegate {
         let n = (ad[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
         guard n.uppercased().hasPrefix("PKT") else { return }
         c.stopScan()
+        guard !released else { return }
         name = n
         if peripheral?.identifier == p.identifier, peripheral?.state == .connecting { return }
         if let old = peripheral, old.identifier != p.identifier { c.cancelPeripheralConnection(old) }
@@ -204,6 +226,7 @@ extension PocketBLE: CBCentralManagerDelegate {
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         c.stopScan()
+        if released { c.cancelPeripheralConnection(p); return }
         UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedPeripheral)
         if name == nil { name = p.name }
         p.discoverServices(nil)
@@ -212,6 +235,7 @@ extension PocketBLE: CBCentralManagerDelegate {
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         log.error("connect failed: \(error?.localizedDescription ?? "", privacy: .public)")
         peripheral = nil
+        guard !released else { return }
         if status != .notAnswering { status = .searching }
         scheduleRetry(after: 2)
     }
@@ -225,7 +249,9 @@ extension PocketBLE: CBCentralManagerDelegate {
         batteryTimer?.invalidate()
         peripheral = nil
         onEvent?("DISCONNECTED")
-        if status == .keyRejected {
+        if released {
+            status = .released
+        } else if status == .keyRejected {
             scheduleRetry(after: 30)
         } else {
             if status != .notAnswering { status = .searching }

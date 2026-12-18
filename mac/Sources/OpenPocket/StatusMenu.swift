@@ -1,0 +1,98 @@
+import AppKit
+
+/// The menu-bar icon's right-click menu, rebuilt each time it opens so it shows the current state.
+enum StatusMenu {
+    static func make(model: AppModel, show: @escaping () -> Void) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(label(model.statusLine))
+        if model.batteryLow, let level = model.ble.battery {
+            menu.addItem(label("Battery low: \(level)%. Charge your Pocket soon.", symbol: "battery.25"))
+        }
+        menu.addItem(.separator())
+
+        if let text = lastDictation(model) {
+            menu.addItem(item("Copy last dictation", symbol: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            })
+        }
+        if let recordings = recordingsItem(model, show: show) { menu.addItem(recordings) }
+
+        menu.addItem(.separator())
+        menu.addItem(item("Gestures", on: model.gestures.isActive) { model.gestures.setEnabled(!model.gestures.isActive) })
+        menu.addItem(item("Pause dictation", on: model.settings.paused) { model.settings.paused.toggle() })
+        if model.ble.released {
+            menu.addItem(item("Connect to Pocket", symbol: "dot.radiowaves.left.and.right") { model.ble.resume() })
+        } else if model.key != nil {
+            menu.addItem(item("Release Pocket for iPhone", symbol: "iphone") { model.ble.release() })
+        }
+
+        menu.addItem(.separator())
+        menu.addItem(item("Show Open Pocket", action: show))
+        menu.addItem(item("Settings…", key: ",") {
+            model.pane = .settings
+            show()
+        })
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit Open Pocket", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+        return menu
+    }
+
+    /// The newest dictation's text, when OpenWhispr or Hex kept it.
+    private static func lastDictation(_ model: AppModel) -> String? {
+        let source = model.settings.app.history
+        guard source != .none else { return nil }
+        return History.recent(limit: 1, source: source).first?.text
+    }
+
+    private static func recordingsItem(_ model: AppModel, show: @escaping () -> Void) -> NSMenuItem? {
+        let store = model.recordings
+        guard store.available else { return nil }
+        let open = {
+            model.pane = .recordings
+            show()
+        }
+        let recent = store.status == .ready ? Array(store.snapshot.recordings.prefix(5)) : []
+        guard !recent.isEmpty else { return item("Open Recordings…", symbol: "waveform", action: open) }
+        let parent = NSMenuItem(title: "Recent recordings", action: nil, keyEquivalent: "")
+        parent.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
+        let submenu = NSMenu()
+        for recording in recent {
+            let when = recording.day.formatted(.dateTime.month(.abbreviated).day())
+            submenu.addItem(item("\(recording.title) · \(when) · \(recording.duration)") {
+                store.select(recording.id)
+                open()
+            })
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(item("All recordings…", action: open))
+        parent.submenu = submenu
+        return parent
+    }
+
+    private static func label(_ title: String, symbol: String? = nil) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return item
+    }
+
+    private static func item(_ title: String, on: Bool? = nil, symbol: String? = nil, key: String = "",
+                             action: @escaping () -> Void) -> NSMenuItem {
+        let handler = MenuHandler(action)
+        let item = NSMenuItem(title: title, action: #selector(MenuHandler.fire), keyEquivalent: key)
+        item.target = handler
+        item.representedObject = handler   // the target is weak; this keeps the handler alive
+        if let on { item.state = on ? .on : .off }
+        if let symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return item
+    }
+}
+
+private final class MenuHandler: NSObject {
+    private let action: () -> Void
+    init(_ action: @escaping () -> Void) { self.action = action }
+    @objc func fire() { action() }
+}
