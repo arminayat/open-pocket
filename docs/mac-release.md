@@ -182,6 +182,11 @@ Beta users or submitted for Beta App Review, because none of its features have b
 Pocket yet; neither were the other 2026-12-18 builds, so Beta users still has 202612091944. It was built before `68c29c0`, so it
 still looks for Hex inside the container.
 
+2026-12-18: the second Mac on 202612181132 was stuck on the wizard's Dictation app step with Hex
+"Not ready yet". With `68c29c0` rebased onto `8eb8ec6` (as `f0db15e`; a sandboxed ad-hoc probe read
+Hex's status again), `mac/testflight.sh` uploaded **0.1.0 (202612181156)**, the first build with both
+the step-by-step setup and the real home folder. Not yet verified on the installed build.
+
 ### TestFlight copy
 
 The copy below went into use with 202612181132, the first build with the step-by-step setup (drawings, Sign in to Pocket first), microphone switch-back settings, gesture presets and per-app actions, gesture feedback, Release Pocket for iPhone, and low-battery notifications. Earlier builds instructed testers to drag the driver. See [Pocket Mic recovery](../mac/README.md#repair-pocket-mic).
