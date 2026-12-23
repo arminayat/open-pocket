@@ -32,10 +32,8 @@ struct LibraryRecording: Identifiable, Equatable {
         return "\(s / 60)m \(s % 60)s"
     }
 
-    var day: Date {
-        let p = manifest.date.split(separator: "-").compactMap { Int($0) }
-        return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? .distantPast
-    }
+    /// The day it started, in this Mac's time zone.
+    var day: Date { Calendar.current.startOfDay(for: manifest.startedAt) }
 }
 
 struct LibrarySnapshot: Equatable {
@@ -46,12 +44,12 @@ struct LibrarySnapshot: Equatable {
     /// Invalid or conflicting documents, skipped.
     var unreadable = 0
 
-    /// Recordings grouped by the recorder's date, newest day first.
-    var days: [(date: String, recordings: [LibraryRecording])] {
-        var out: [(date: String, recordings: [LibraryRecording])] = []
+    /// Recordings grouped by day, newest day first.
+    var days: [(date: Date, recordings: [LibraryRecording])] {
+        var out: [(date: Date, recordings: [LibraryRecording])] = []
         for r in recordings {
-            if out.last?.date == r.manifest.date { out[out.count - 1].recordings.append(r) }
-            else { out.append((r.manifest.date, [r])) }
+            if out.last?.date == r.day { out[out.count - 1].recordings.append(r) }
+            else { out.append((r.day, [r])) }
         }
         return out
     }

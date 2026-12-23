@@ -173,9 +173,13 @@ xcrun swiftc mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Setting
   mac/Sources/OpenPocket/Gestures/GestureDetector.swift mac/Sources/OpenPocket/Gestures/GesturePresets.swift \
   mac/Sources/OpenPocket/Pocket/BatteryWarnings.swift mac/Tests/GestureChecks.swift -o mac/build/gesture-checks
 mac/build/gesture-checks
+xcrun swiftc -parse-as-library mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Pocket/RecorderClock.swift \
+  mac/Sources/OpenPocket/Recordings/{RecordingArchive,RecordingLibrary,ArchiveFolder}.swift \
+  mac/Tests/RecordingsChecks.swift -o mac/build/recordings-checks
+mac/build/recordings-checks
 ```
 
-The account checks cover key derivation, pairing keys and Pocket's account replies with sample data, plus a real redirect to a local listener. They never contact Pocket.
+The recordings checks cover local days and times and folder titles with made-up documents. The account checks cover key derivation, pairing keys and Pocket's account replies with sample data, plus a real redirect to a local listener. They never contact Pocket.
 
 Run `bash mac/Tests/PocketMicChecks.sh` with the signed TestFlight app in Applications to test a clean install, replacement, Finder alias repair and refusal cases in a temporary directory. The test substitutes the system destination and skips authorization, ownership changes and the audio restart.
 

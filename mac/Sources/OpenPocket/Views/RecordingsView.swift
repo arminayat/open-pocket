@@ -46,7 +46,7 @@ private struct RecordingsScreen: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(store.snapshot.days, id: \.date) { day in
                         VStack(alignment: .leading, spacing: 6) {
-                            SectionLabel(text: day.recordings[0].day
+                            SectionLabel(text: day.date
                                 .formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year()))
                             VStack(spacing: 2) { ForEach(day.recordings) { row($0) } }
                         }

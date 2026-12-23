@@ -4,7 +4,7 @@ import type { LocalRecording, Recording } from './types';
 export function mergeRecordings(listing: Recording[], library: LocalRecording[]): Recording[] {
   const records = [...listing];
   for (const local of library) if (!records.some(item => item.id === local.id)) records.push(local);
-  return records.sort((a, b) => `${b.date}${b.timestamp}`.localeCompare(`${a.date}${a.timestamp}`));
+  return records.sort((a, b) => wallClock(b.timestamp).localeCompare(wallClock(a.timestamp)) || b.id.localeCompare(a.id));
 }
 
 /** A recording can be saved by more than one transport; the most recent download wins. */
@@ -12,10 +12,35 @@ export function latestCopy(library: LocalRecording[], id: string): LocalRecordin
   return library.filter(item => item.id === id).sort((a, b) => b.downloadedAt.localeCompare(a.downloadedAt))[0];
 }
 
-/** `HH:MM` from Pocket's `YYYYMMDDHHMMSS` timestamp; other formats are shown as-is. */
+/** `YYYYMMDDHHMMSS`, whichever naming the recorder used: some names are `PH` + `YYMMDDHHMMSS` (seen on firmware 1.8). */
+export function wallClock(timestamp: string): string {
+  return /^PH\d{12}$/.test(timestamp) ? `20${timestamp.slice(2)}` : timestamp;
+}
+
+/** When a recording started. Pocket names recordings by its clock, which apps set to UTC. */
+export function recordedAt(recording: Pick<Recording, 'timestamp'>): Date | null {
+  const parts = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(wallClock(recording.timestamp))?.slice(1).map(Number);
+  if (!parts) return null;
+  const [year, month, day, hour, minute, second] = parts;
+  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+/** The time of day a recording started, in this iPhone's time zone; names that hold no time are shown as they are. */
 export function recordingTime(recording: Recording): string {
-  const { timestamp } = recording;
-  return timestamp.length === 14 ? `${timestamp.slice(8, 10)}:${timestamp.slice(10, 12)}` : timestamp;
+  return recordedAt(recording)?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) ?? recording.timestamp;
+}
+
+const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+
+/** `Today`, `Yesterday` or the date, in this iPhone's time zone. */
+export function recordingDay(recording: Recording, now = new Date()): string {
+  const date = recordedAt(recording);
+  if (!date) return recording.date;
+  if (dayKey(date) === dayKey(now)) return 'Today';
+  if (dayKey(date) === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))) return 'Yesterday';
+  return date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'long',
+    ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
 
 export function formatDuration(seconds: number): string {

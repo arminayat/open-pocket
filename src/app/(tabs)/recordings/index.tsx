@@ -7,7 +7,7 @@ import { Screen } from '@/components/screen';
 import { Section } from '@/components/settings-parts';
 import { useAi } from '@/contexts/ai-context';
 import { summaryFor } from '@/lib/ai/auto';
-import { formatDuration, latestCopy, mergeRecordings, recordingTime } from '@/lib/pocket/recording-list';
+import { formatDuration, latestCopy, mergeRecordings, recordingDay, recordingTime } from '@/lib/pocket/recording-list';
 
 export default function RecordingsScreen() {
   const pocket = usePocket();
@@ -15,7 +15,7 @@ export default function RecordingsScreen() {
   const router = useRouter();
   const [success, foreground, muted] = useThemeColor(['success', 'foreground', 'muted']);
   const records = mergeRecordings(pocket.recordings, pocket.library);
-  const dates = [...new Set(records.map(item => item.date))];
+  const days = [...new Set(records.map(item => recordingDay(item)))];
   const setupNeeded = pocket.busy !== 'loading' && !pocket.saved && !records.length;
   return (
     <Screen subtitle={pocket.autoDownload ? 'New recordings are saved to this iPhone automatically.' : 'Automatic download is off in Settings.'}>
@@ -32,9 +32,9 @@ export default function RecordingsScreen() {
         <Button variant="primary" onPress={() => router.navigate('/(tabs)/settings')}>Set up Pocket</Button>
       </Card.Body></Card>
         : !records.length && <Card><Card.Body className="gap-2"><Card.Title>No recordings yet</Card.Title><Card.Description>{pocket.device ? 'Tap refresh to read recordings from Pocket.' : 'Connect your recorder to see what is available.'}</Card.Description></Card.Body></Card>}
-      {dates.map(date => <Section key={date} title={date}>
+      {days.map(day => <Section key={day} title={day}>
         <ListGroup>
-          {records.filter(item => item.date === date).map((recording, index) => {
+          {records.filter(item => recordingDay(item) === day).map((recording, index) => {
             const saved = Boolean(latestCopy(pocket.library, recording.id));
             const downloading = pocket.progress?.recordingId === recording.id;
             const state = downloading ? 'saving' : saved ? 'saved on this iPhone' : 'on Pocket';

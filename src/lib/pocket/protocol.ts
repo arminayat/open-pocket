@@ -59,7 +59,7 @@ export class ResponseDecoder {
     const parsed = parseResponse(this.buffer);
     // An unfinished prefix stays buffered until its next notification.
     if (!parsed) return [];
-    const minimumFields: Record<string, number> = { SK: 1, BAT: 1, FW: 1, WF: 1, U: 1, WIFI: 2, F: 3, DIRS: 1, DIRS_SUM: 1, LIST: 1, WIFIS: 1 };
+    const minimumFields: Record<string, number> = { SK: 1, BAT: 1, FW: 1, WF: 1, T: 1, REC: 1, STE: 1, U: 1, WIFI: 2, F: 3, DIRS: 1, DIRS_SUM: 1, LIST: 1, WIFIS: 1 };
     const fields = parsed.value.split('&');
     const minimum = minimumFields[parsed.name];
     if (minimum && (fields.length < minimum || fields.slice(0, minimum).some(field => !field))) return [];
@@ -130,6 +130,28 @@ export class TransferCounter {
   private validateLimit(): void {
     if (!Number.isSafeInteger(this.bytes) || (this.expected !== null && this.bytes > this.expected)) throw new PocketError('transfer', 'Recording exceeded its reported size. Reconnect and retry.');
   }
+}
+
+const BLOCK_BYTES = 4096;
+
+/** Firmware 1.8.9 sends the notification that closes each 4096-byte block twice and counts both
+ * copies in the size it announces (pocket-libre #42). Kept, the copies click about once a second. */
+export class BlockRepeatFilter {
+  kept = 0;
+  private previous: Uint8Array | null = null;
+  accept(bytes: Uint8Array): boolean {
+    const previous = this.previous;
+    this.previous = null;
+    if (previous?.length === bytes.length && this.kept % BLOCK_BYTES === 0 && bytes.every((byte, i) => byte === previous[i])) return false;
+    this.kept += bytes.length;
+    if (this.kept % BLOCK_BYTES === 0) this.previous = bytes.slice();
+    return true;
+  }
+}
+
+/** The time as the recorder keeps it: UTC, `YYYYMMDDHHMMSS`. */
+export function recorderClock(now: Date): string {
+  return now.toISOString().slice(0, 19).replace(/\D/g, '');
 }
 
 export type RecorderColor = 'grey' | 'blue' | 'pink';

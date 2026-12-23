@@ -2,7 +2,8 @@ import { PocketConnection, connectionError } from './connection';
 import { bluetoothTransfer } from './bluetooth-transfer';
 import { wifiTransfer } from './wifi-transfer';
 import { delay } from './inbox';
-import { cancelledError, disconnectedError, PocketError, validateDeviceKey, validateDirectories, validateListing } from './protocol';
+import { cancelledError, disconnectedError, PocketError, recorderClock, validateDeviceKey, validateDirectories, validateListing } from './protocol';
+import { mergeRecordings } from './recording-list';
 import type { DiagnosticLogger, PocketClient, Recording } from './types';
 
 const LOGIN_TIMEOUT_MS = 6000;
@@ -65,6 +66,11 @@ export function createPocketClient(log: DiagnosticLogger): PocketClient {
         const battery = /^\d+$/.test(batteryValue) && Number(batteryValue) <= 100 ? Number(batteryValue) : null;
         const firmware = await optional(connection.request('FW', 'FW', 5000), 'unknown');
         const wifiFirmware = await optional(connection.request('WF', 'WF', 5000), 'unknown');
+        // The vendor app also sets the clock and asks for the switch and the recording state on every connection.
+        // Recordings are named by that clock, so a wrong one would give them wrong times.
+        for (const [command, answer] of [[`T&${recorderClock(new Date())}`, 'T'], ['REC&SECEN', 'REC'], ['STE', 'STE']]) {
+          await optional(connection.request(command, answer, 3000), '');
+        }
         requireConnection();
         // Report firmware only if it resembles a version, never arbitrary responses.
         log('device-info', 'Read recorder information.', { battery, firmware: /^[A-Za-z0-9.-]{1,32}$/.test(firmware) ? firmware : 'unknown', wifiFirmware: /^[A-Za-z0-9.-]{1,32}$/.test(wifiFirmware) ? wifiFirmware : 'unknown' });
@@ -85,10 +91,7 @@ export function createPocketClient(log: DiagnosticLogger): PocketClient {
         if (directories.length > 1) await delay(200);
       }
       log('listed', 'Recording counts verified.', { directories: directories.length, recordings: recordings.length });
-      return recordings.sort((a, b) => {
-        const time = (r: Recording) => r.timestamp.startsWith('PH') ? `20${r.timestamp.slice(2)}` : r.timestamp;
-        return b.date.localeCompare(a.date) || time(b).localeCompare(time(a));
-      });
+      return mergeRecordings(recordings, []);
     }),
     download: (recording, transport, target, onProgress) => {
       if (busy) {

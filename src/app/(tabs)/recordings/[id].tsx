@@ -15,7 +15,7 @@ import { RecordingNotes } from '@/components/recording-notes';
 import { RecordingSummary } from '@/components/recording-summary';
 import { RecordingTranscript } from '@/components/recording-transcript';
 import { safeErrorMessage } from '@/lib/diagnostics';
-import { formatDuration, latestCopy, mergeRecordings, recordingTime } from '@/lib/pocket/recording-list';
+import { formatDuration, latestCopy, mergeRecordings, recordingDay, recordingTime } from '@/lib/pocket/recording-list';
 import type { LocalRecording } from '@/lib/pocket/types';
 
 export default function RecordingScreen() {
@@ -48,7 +48,7 @@ export default function RecordingScreen() {
     );
   }
   return (
-    <Screen subtitle={`${recording.date} · ${title ? `${recordingTime(recording)} · ` : ''}${formatDuration(recording.durationSeconds)}`}>
+    <Screen subtitle={`${recordingDay(recording)} · ${title ? `${recordingTime(recording)} · ` : ''}${formatDuration(recording.durationSeconds)}`}>
       <Stack.Screen options={{
         title: title ?? recordingTime(recording),
         headerRight: () => file && <Button isIconOnly variant="ghost" accessibilityLabel="Share MP3" onPress={() => void share(file)}>

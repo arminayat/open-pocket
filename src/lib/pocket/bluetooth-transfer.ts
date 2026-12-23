@@ -1,13 +1,15 @@
 import { abortable, delay } from './inbox';
-import { cancelledError, PocketError, positiveSize, TransferCounter } from './protocol';
+import { BlockRepeatFilter, cancelledError, PocketError, positiveSize, TransferCounter } from './protocol';
 import type { PocketConnection } from './connection';
 import type { DownloadProgress, DownloadTarget, Recording } from './types';
 
+/** Resolves to the bytes written, which are fewer than the bytes announced when the firmware repeats packets. */
 export async function bluetoothTransfer(
   connection: PocketConnection, recording: Recording, target: DownloadTarget,
   signal: AbortSignal, progress: (update: DownloadProgress) => void,
 ): Promise<number> {
   const counter = new TransferCounter();
+  const repeats = new BlockRepeatFilter();
   let failure: Error | null = null;
   let lastDataAt = Date.now();
   let lastProgressAt = 0;
@@ -21,7 +23,7 @@ export async function bluetoothTransfer(
       if (signal.aborted || failure) return;
       try {
         counter.add(bytes.length);
-        target.write(bytes);
+        if (repeats.accept(bytes)) target.write(bytes);
         lastDataAt = Date.now();
         if (Date.now() - lastProgressAt > 150) { lastProgressAt = Date.now(); report(); }
       } catch (error) { failure = error instanceof PocketError ? error : new PocketError('storage', 'Recording could not be saved. Check available iPhone storage and retry.'); }
@@ -49,8 +51,8 @@ export async function bluetoothTransfer(
     }
     await abortable(end, signal);
     if (failure) throw failure;
-    const bytes = counter.finish();
+    counter.finish();
     report();
-    return bytes;
+    return repeats.kept;
   } finally { stopAudio?.(); offController.abort(); signal.removeEventListener('abort', abortOff); }
 }

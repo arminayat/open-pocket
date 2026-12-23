@@ -130,10 +130,11 @@ final class PocketBLE: NSObject, ObservableObject {
         central.scanForPeripherals(withServices: nil, options: nil)
     }
 
+    /// Status stays "Looking for your Pocket" until the link is up: a pending connect
+    /// waits indefinitely while the Pocket is asleep or out of range.
     private func connect(_ p: CBPeripheral) {
         peripheral = p
         p.delegate = self
-        if status != .notAnswering { status = .connecting }
         central?.connect(p, options: nil)
     }
 
@@ -181,7 +182,8 @@ final class PocketBLE: NSObject, ObservableObject {
                 status = .connected
                 log.info("logged in to \(self.name ?? "Pocket", privacy: .public)")
                 if let p = peripheral, let a = audioChar { p.setNotifyValue(true, for: a) }
-                for (i, cmd) in ["REC&SECEN", "BAT", "FW"].enumerated() {
+                // The vendor app opens every connection this way. `T` sets the clock that names recordings.
+                for (i, cmd) in ["BAT", "FW", "GET&USB", "SPACE", "WF", "REC&SECEN", "T&\(RecorderClock.string(from: Date()))", "STE"].enumerated() {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * Double(i + 1)) { [weak self] in self?.send(cmd) }
                 }
                 batteryTimer?.invalidate()
@@ -227,6 +229,7 @@ extension PocketBLE: CBCentralManagerDelegate {
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         c.stopScan()
         if released { c.cancelPeripheralConnection(p); return }
+        if status != .notAnswering { status = .connecting }
         UserDefaults.standard.set(p.identifier.uuidString, forKey: Self.savedPeripheral)
         if name == nil { name = p.name }
         p.discoverServices(nil)

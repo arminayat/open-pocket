@@ -2,6 +2,7 @@ import type { LocalRecording } from '../pocket/types';
 import { isAiProviderId, validAiModelId } from '../ai/providers';
 import { compareSummaries, type SummaryEntry } from '../ai/state';
 import { MAX_NOTE_LENGTH } from '../notes/state';
+import { recordedAt, wallClock } from '../pocket/recording-list';
 import { isProviderId } from '../transcription/providers';
 import { recordingKey } from '../transcription/state';
 import type { ICloudMaterial, RecordingManifest, SummaryArtifact, TextArtifact, TranscriptArtifact } from './types';
@@ -29,11 +30,6 @@ function canonicalDate(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const date = new Date(value);
   return Number.isFinite(date.getTime()) && date.toISOString() === value;
-}
-
-/** The recording's wall-clock time as `YYYYMMDDHHMMSS`, whichever naming the recorder used. */
-function wallClock(timestamp: string): string {
-  return timestamp.startsWith('PH') ? `20${timestamp.slice(2)}` : timestamp;
 }
 
 function parseJson(text: string): Record<string, unknown> {
@@ -73,37 +69,56 @@ export function folderTitle(title: string): string {
   return title.normalize('NFC').replace(/[/\\:\x00-\x1f\x7f]/g, ' ').replace(/\s+/g, ' ').replace(/^[.\s]+/, '').trim().slice(0, 80).trim();
 }
 
-function clockName(manifest: RecordingManifest, disambiguate: boolean): string {
-  const clock = wallClock(manifest.timestamp);
-  return `${clock.slice(8, 10)}.${clock.slice(10, 12)}${disambiguate ? ` (${manifest.sha256.slice(0, 6)})` : ''}`;
+/** `2026-10-20/14.00`: the day and time the recording started, in this device's time zone. */
+function localBase(manifest: RecordingManifest): string {
+  const date = recordedAt(manifest)!;
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}/${two(date.getHours())}.${two(date.getMinutes())}`;
+}
+
+const ownedPattern = /^(\d{4}-\d{2}-\d{2})[/ ](\d{2})\.(\d{2})(?: \(([0-9a-f]{6})\))?(?: – (.+))?$/;
+
+/**
+ * The parts of a name OpenPocket gave: day, time and title, current or from the earlier top-level layout. The time may
+ * be in any time zone, because another device, or this one while travelling, may have named the folder.
+ */
+function ownedName(folder: string, manifest: RecordingManifest): { base: string; title?: string } | null {
+  const match = ownedPattern.exec(folder);
+  if (!match) return null;
+  const [, day, hour, minute, short, title] = match;
+  const named = Date.parse(`${day}T${hour}:${minute}:00.000Z`);
+  const started = Math.floor(recordedAt(manifest)!.getTime() / 60_000) * 60_000;
+  const offset = (named - started) / 60_000;
+  if (!Number.isFinite(offset) || offset % 15 !== 0 || Math.abs(offset) > 14 * 60) return null;
+  if (short && short !== manifest.sha256.slice(0, 6)) return null;
+  return { base: `${day}/${hour}.${minute}`, title };
 }
 
 /**
  * `2026-10-20/14.00 – Title`: a folder per day, then one per recording. `disambiguate` adds a short checksum
- * when another recording already has that name.
+ * when another recording already has that name. `named` keeps the day and time of a folder that exists already.
  */
-export function folderName(manifest: RecordingManifest, title?: string, disambiguate = false): string {
-  const base = clockName(manifest, disambiguate);
+export function folderName(manifest: RecordingManifest, title?: string, disambiguate = false, named?: string): string {
+  const [day, clock] = (named ?? localBase(manifest)).split('/');
+  const base = `${clock}${disambiguate ? ` (${manifest.sha256.slice(0, 6)})` : ''}`;
   let suffix = title ? folderTitle(title) : '';
   while (suffix && byteLength(`${base} – ${suffix}`) > MAX_FOLDER_BYTES) suffix = suffix.slice(0, -1).trim();
-  return `${manifest.date}/${suffix ? `${base} – ${suffix}` : base}`;
-}
-
-/** Names OpenPocket gives a recording's folder, current and earlier top-level ones, without a title. */
-function ownedBases(manifest: RecordingManifest): string[] {
-  return [false, true].flatMap(disambiguate => [`${manifest.date}/${clockName(manifest, disambiguate)}`,
-    `${manifest.date} ${clockName(manifest, disambiguate)}`]);
+  return `${day}/${suffix ? `${base} – ${suffix}` : base}`;
 }
 
 /** OpenPocket only renames folders it named: legacy names, or names that start with the recording's date and time. */
 export function ownsFolder(folder: string, manifest: RecordingManifest): boolean {
-  return folder === legacyFolder(manifest) || ownedBases(manifest).some(base => folder === base || folder.startsWith(`${base} – `));
+  return folder === legacyFolder(manifest) || ownedName(folder, manifest) !== null;
 }
 
 /** The title an OpenPocket-named folder already carries, so moving or merging it never drops the title. */
 export function titleOfFolder(folder: string, manifest: RecordingManifest): string | undefined {
-  const base = ownedBases(manifest).find(item => folder.startsWith(`${item} – `));
-  return base ? folder.slice(base.length + 3) : undefined;
+  return ownedName(folder, manifest)?.title;
+}
+
+/** The day and time in an OpenPocket-named folder. Kept when the title changes, so devices in different time zones agree. */
+export function timeOfFolder(folder: string, manifest: RecordingManifest): string | undefined {
+  return ownedName(folder, manifest)?.base;
 }
 
 /** Only this schema's leaf files participate; temp files and arbitrary user files are ignored. */

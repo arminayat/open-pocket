@@ -9,6 +9,8 @@ import type { ICloudFile, ICloudSyncOptions, NoteArtifact, SummaryArtifact, Tran
 import type { LocalRecording } from '../src/lib/pocket/types';
 import { recordingKey } from '../src/lib/transcription/state';
 
+process.env.TZ = 'UTC';
+
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 const audio = 'synthetic audio bytes';
 const recording: LocalRecording = {
@@ -386,6 +388,32 @@ test('a renamed-by-hand folder keeps its name, and a title is never taken away',
   titled.options.materials = [{ recording }];
   await syncICloud(titled.options);
   assert.equal(titled.calls.some(call => call.startsWith('move:')), false);
+});
+
+test('new folders use local time, and folders named in another time zone keep theirs', async () => {
+  const putFolder = (h: ReturnType<typeof harness>, name: string) => {
+    h.cloud.set(`${name}/recording.json`, JSON.stringify(manifest)); h.cloud.set(`${name}/audio.mp3`, audio);
+  };
+  process.env.TZ = 'Europe/Berlin';
+  try {
+    assert.equal(folderName(manifest, 'Planning call'), '2026-10-23/14.00 – Planning call');
+    const late = { ...manifest, id: '2026-10-23/20261023233000', timestamp: '20261023233000' };
+    assert.equal(folderName(late), '2026-10-24/01.30');
+    const h = harness();
+    putFolder(h, folder);
+    h.options.materials = [{ recording }];
+    await syncICloud(h.options);
+    assert.equal(h.calls.some(call => call.startsWith('move:')), false);
+    h.options.materials = [{ recording, summary: localSummary('Budget review') }];
+    await syncICloud(h.options);
+    assert.ok(h.calls.includes(`move:${folder}->${folder} – Budget review`));
+
+    const byHand = harness();
+    putFolder(byHand, '2026-10-23/09.07 – Standup');
+    byHand.options.materials = [{ recording, summary: localSummary('Budget review') }];
+    await syncICloud(byHand.options);
+    assert.equal(byHand.calls.some(call => call.startsWith('move:')), false);
+  } finally { process.env.TZ = 'UTC'; }
 });
 
 test('duplicate folders of one recording merge, and another recording in the same minute gets a short checksum', async () => {

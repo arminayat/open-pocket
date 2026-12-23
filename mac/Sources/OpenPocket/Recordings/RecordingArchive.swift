@@ -18,13 +18,11 @@ enum RecordingArchive {
         let bytes: Int
         let sha256: String
 
-        /// The recorder's wall clock as `YYYYMMDDHHMMSS`.
+        /// The recorder's clock as `YYYYMMDDHHMMSS`, in UTC.
         var clock: String { RecordingArchive.wallClock(timestamp) }
-        /// `14:05`
-        var time: String {
-            let c = Array(clock)
-            return "\(String(c[8...9])):\(String(c[10...11]))"
-        }
+        var startedAt: Date { RecorderClock.date(from: clock) ?? .distantPast }
+        /// `14:05` in this Mac's time zone.
+        var time: String { startedAt.formatted(date: .omitted, time: .shortened) }
     }
 
     enum Kind: String { case transcript, note, summary }
@@ -142,15 +140,19 @@ enum RecordingArchive {
     /// name of a folder someone renamed in Finder. Nil for untitled and legacy checksum names.
     static func folderTitle(_ folder: String, manifest m: Manifest) -> String? {
         if folder == "\(m.date)_\(m.timestamp)-\(m.sha256)" { return nil }
-        let bases = [false, true].flatMap { short in
-            let clock = "\(m.clock.dropFirst(8).prefix(2)).\(m.clock.dropFirst(10).prefix(2))" + (short ? " (\(m.sha256.prefix(6)))" : "")
-            return ["\(m.date)/\(clock)", "\(m.date) \(clock)"]
-        }
-        if bases.contains(folder) { return nil }
-        if let base = bases.first(where: { folder.hasPrefix("\($0) – ") }) {
-            return String(folder.dropFirst(base.count + 3))
-        }
+        if let title = ownedTitle(folder, manifest: m) { return title.isEmpty ? nil : title }
         return folder.split(separator: "/").last.map(String.init)
+    }
+
+    /// The title in a name Open Pocket gave (`2026-10-20/14.00 – Title`), empty without one; nil for other names.
+    /// The time may be in any time zone: whichever device named the folder used its own.
+    private static func ownedTitle(_ folder: String, manifest m: Manifest) -> String? {
+        guard let part = matches(ownedPattern, folder),
+              let named = RecorderClock.date(from: part[1].replacingOccurrences(of: "-", with: "") + part[2] + part[3] + "00"),
+              let started = RecorderClock.date(from: m.clock.prefix(12) + "00"),
+              part[4].isEmpty || part[4] == m.sha256.prefix(6) else { return nil }
+        let minutes = Int(named.timeIntervalSince(started) / 60)
+        return minutes % 15 == 0 && abs(minutes) <= 14 * 60 ? part[5] : nil
     }
 
     static func wallClock(_ timestamp: String) -> String {
@@ -171,6 +173,8 @@ enum RecordingArchive {
     private static let hashPattern = regex("[a-f0-9]{64}")
     private static let datePattern = regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
     private static let timestampPattern = regex("[0-9]{14}|PH[0-9]{12}")
+    private static let ownedPattern = regex(
+        "([0-9]{4}-[0-9]{2}-[0-9]{2})[/ ]([0-9]{2})\\.([0-9]{2})(?: \\(([0-9a-f]{6})\\))?(?: – (.+))?")
     private static let artifactPattern = regex("(transcript|note|summary)-([a-f0-9]{64})\\.json")
     private static let leafPattern = regex(
         "recording\\.json|audio\\.mp3|transcript-[a-f0-9]{64}\\.(?:json|txt)|(?:note|summary)-[a-f0-9]{64}\\.(?:json|md)")

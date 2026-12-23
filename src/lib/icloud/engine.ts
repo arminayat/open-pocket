@@ -3,7 +3,7 @@ import type { LocalRecording } from '../pocket/types';
 import { recordingKey } from '../transcription/state';
 import {
   archivePath, artifactsForMaterial, compareArtifacts, folderName,
-  manifestForRecording, ownsFolder, parseArtifact, parseManifest, summaryEntry, titleOfFolder,
+  manifestForRecording, ownsFolder, parseArtifact, parseManifest, summaryEntry, timeOfFolder, titleOfFolder,
 } from './archive';
 import type { ICloudFile, ICloudSyncOptions, ICloudSyncResult, RecordingManifest, SummaryArtifact, TextArtifact } from './types';
 
@@ -101,10 +101,10 @@ export async function syncICloud(options: ICloudSyncOptions): Promise<ICloudSync
   }
   const usableFolders = (sha: string) => (foldersBySha.get(sha) ?? []).filter(folder => !blockedFolders.has(folder));
   /** The readable name for a recording, with a short checksum when another recording already uses it. */
-  const targetName = (manifest: RecordingManifest, title?: string) => {
-    const plain = folderName(manifest, title);
+  const targetName = (manifest: RecordingManifest, title?: string, named?: string) => {
+    const plain = folderName(manifest, title, false, named);
     const holder = manifests.get(plain);
-    return holder && holder.sha256 !== manifest.sha256 ? folderName(manifest, title, true) : plain;
+    return holder && holder.sha256 !== manifest.sha256 ? folderName(manifest, title, true, named) : plain;
   };
 
   options.onStage?.('Saving recordings and text to the iCloud folder');
@@ -261,7 +261,7 @@ export async function syncICloud(options: ICloudSyncOptions): Promise<ICloudSync
     const newest = cloud && (!plan.summary || compareSummaries(summaryEntry('', cloud), plan.summary) > 0)
       ? cloud.title : plan.summary?.title;
     const title = newest ?? folders.map(folder => titleOfFolder(folder, plan.manifest)).find(Boolean);
-    const target = targetName(plan.manifest, title);
+    const target = targetName(plan.manifest, title, folders.map(folder => timeOfFolder(folder, plan.manifest)).find(Boolean));
     try {
       const keep = folders.includes(target) ? target : folders[0];
       for (const other of folders) {
