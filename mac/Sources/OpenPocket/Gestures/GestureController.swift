@@ -48,8 +48,7 @@ final class GestureController: ObservableObject {
     let location = LocationModel()
     private let ble: PocketBLE
     private var streaming = false
-    /// A start is in flight (asked STE, or sent STA); never send a second one,
-    /// the Pocket treats it like a button press and stops recording.
+    /// A start is in flight: asked STE, or asked the Pocket to record.
     private var starting = false
     /// Last switch position we saw. The Pocket repeats MCU&REC&<pos> before every
     /// MCU&STA, so only a real change to call mode may start gestures.
@@ -117,7 +116,7 @@ final class GestureController: ObservableObject {
         } else if event.hasPrefix("MCU&STE&") {
             guard starting else { return }
             if event.hasSuffix("&0") {
-                ble.send("STA")                    // idle: start a recording so audio streams
+                ble.startRecording()               // idle: start one so audio streams
             } else {
                 starting = false                   // already recording: just listen
                 streaming = true

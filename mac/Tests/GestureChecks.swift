@@ -75,6 +75,22 @@ struct GestureChecks {
         precondition(sent == [20, 10, 20, 10], "got \(sent)")
         precondition(BatteryWarnings.step(level: 7, warnedAt: nil).warn == 10, "a first reading under 10% warns at 10, not 20")
 
+        // One start per recording: a second `STA` stops the Pocket like a button press.
+        var pocket = RecorderState()
+        pocket.handle("MCU&STE&0")
+        precondition(pocket.start())
+        pocket.handle("MCU&STE&0")                                   // a late answer to another question
+        precondition(!pocket.start(), "still waiting for the Pocket to start")
+        pocket.handle("MCU&STA&20261223201500")
+        precondition(pocket.recording && !pocket.start())
+        pocket.handle("MCU&STO")
+        precondition(!pocket.recording && pocket.start(), "a new recording may start after the last one")
+        pocket.startTimedOut()
+        precondition(pocket.start(), "an unanswered start can be tried again")
+        pocket.handle("DISCONNECTED")
+        pocket.handle("MCU&STE&1")
+        precondition(pocket.recording && !pocket.start(), "already recording when the Mac connected")
+
         print("gesture checks passed")
     }
 }

@@ -171,7 +171,7 @@ mac/build/account-checks
 xcrun swiftc mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Settings.swift \
   mac/Sources/OpenPocket/Dictation/Hotkey.swift mac/Sources/OpenPocket/Gestures/GestureRules.swift \
   mac/Sources/OpenPocket/Gestures/GestureDetector.swift mac/Sources/OpenPocket/Gestures/GesturePresets.swift \
-  mac/Sources/OpenPocket/Pocket/BatteryWarnings.swift mac/Tests/GestureChecks.swift -o mac/build/gesture-checks
+  mac/Sources/OpenPocket/Pocket/{BatteryWarnings,RecorderState}.swift mac/Tests/GestureChecks.swift -o mac/build/gesture-checks
 mac/build/gesture-checks
 xcrun swiftc -parse-as-library mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Pocket/RecorderClock.swift \
   mac/Sources/OpenPocket/Recordings/{RecordingArchive,RecordingLibrary,ArchiveFolder}.swift \

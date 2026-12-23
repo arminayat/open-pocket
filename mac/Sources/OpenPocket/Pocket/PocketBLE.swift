@@ -38,6 +38,7 @@ final class PocketBLE: NSObject, ObservableObject {
     @Published private(set) var battery: Int?
     @Published private(set) var firmware: String?
     @Published private(set) var mode: SwitchMode = .unknown
+    @Published private(set) var recorder = RecorderState()
     /// Let go so another device, like Open Pocket on iPhone, can connect. No reconnects until `resume()`.
     @Published private(set) var released = false
 
@@ -64,6 +65,7 @@ final class PocketBLE: NSObject, ObservableObject {
     private var key: String?
     private var retry: DispatchWorkItem?
     private var batteryTimer: Timer?
+    private var startTimer: DispatchWorkItem?
 
     func start(key: String?) {
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) }
@@ -90,6 +92,16 @@ final class PocketBLE: NSObject, ObservableObject {
     }
 
     func stopRecording() { send("STO") }
+
+    /// Starts a recording on the Pocket, unless one is running or already asked for.
+    func startRecording() {
+        guard recorder.start() else { return }
+        send("STA")
+        startTimer?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.recorder.startTimedOut() }
+        startTimer = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
 
     /// Disconnects and stays away, so the Pocket is free for the iPhone.
     func release() {
@@ -200,7 +212,14 @@ final class PocketBLE: NSObject, ObservableObject {
         } else if text.hasPrefix("MCU&FW&") {
             firmware = String(text.dropFirst("MCU&FW&".count))
         }
-        onEvent?(text)
+        announce(text)
+    }
+
+    private func announce(_ event: String) {
+        var next = recorder
+        next.handle(event)
+        if next != recorder { recorder = next }
+        onEvent?(event)
     }
 }
 
@@ -251,7 +270,7 @@ extension PocketBLE: CBCentralManagerDelegate {
         audioChar = nil
         batteryTimer?.invalidate()
         peripheral = nil
-        onEvent?("DISCONNECTED")
+        announce("DISCONNECTED")
         if released {
             status = .released
         } else if status == .keyRejected {
