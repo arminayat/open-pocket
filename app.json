@@ -12,9 +12,11 @@
       "bundleIdentifier": "com.nestorcodecrafters.openpocket",
       "infoPlist": {
         "NSBluetoothAlwaysUsageDescription": "Open Pocket uses Bluetooth to connect to your Pocket recorder and download your recordings.",
-        "NSLocalNetworkUsageDescription": "Open Pocket connects directly to your Pocket recorder to download recordings over Wi-Fi."
+        "NSLocalNetworkUsageDescription": "Open Pocket connects directly to your Pocket recorder to download recordings over Wi-Fi.",
+        "NSRemindersFullAccessUsageDescription": "Open Pocket adds to-dos from your recordings to Reminders, and checks which ones are already there.",
+        "NSRemindersUsageDescription": "Open Pocket adds to-dos from your recordings to Reminders, and checks which ones are already there."
       },
-      "buildNumber": "10",
+      "buildNumber": "11",
       "config": {
         "usesNonExemptEncryption": false
       },
@@ -47,7 +49,8 @@
       "./plugins/with-ble-write-ready",
       "expo-asset",
       "./plugins/with-icloud",
-      "./plugins/with-scene-lifecycle"
+      "./plugins/with-scene-lifecycle",
+      "./plugins/with-controls"
     ],
     "experiments": {
       "typedRoutes": true,

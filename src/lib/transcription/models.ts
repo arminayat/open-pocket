@@ -25,7 +25,8 @@ const KNOWN_MODELS: Record<ProviderId, ModelChoice[]> = {
     { id: 'nova-2', label: 'Nova-2' },
   ],
   elevenlabs: [
-    { id: 'scribe_v2', label: 'Scribe v2', note: 'Recommended' },
+    { id: 'scribe_v3', label: 'Scribe v3', note: 'Recommended' },
+    { id: 'scribe_v2', label: 'Scribe v2' },
     { id: 'scribe_v2_medical', label: 'Scribe v2 Medical', note: 'Medical vocabulary' },
   ],
   assemblyai: [

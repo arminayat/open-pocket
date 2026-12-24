@@ -1,4 +1,5 @@
-const MAX_RESPONSE_BYTES = 8_000_000;
+/** Word times make replies large: about 2 MB for an hour of speech. */
+export const MAX_RESPONSE_BYTES = 40_000_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 
 const ERROR_MESSAGES = {
@@ -63,13 +64,6 @@ export function checkTranscriptionStatus(status: number): void {
 
 export function parseTranscriptionJson(body: string): unknown {
   if (body.length > MAX_RESPONSE_BYTES) throw new TranscriptionError('invalid-response');
-  // Count UTF-8 bytes without relying on TextEncoder availability in React Native.
-  let bytes = 0;
-  for (const character of body) {
-    const code = character.codePointAt(0)!;
-    bytes += code <= 0x7f ? 1 : code <= 0x7ff ? 2 : code <= 0xffff ? 3 : 4;
-    if (bytes > MAX_RESPONSE_BYTES) throw new TranscriptionError('invalid-response');
-  }
   try { return JSON.parse(body) as unknown; }
   catch { throw new TranscriptionError('invalid-response'); }
 }

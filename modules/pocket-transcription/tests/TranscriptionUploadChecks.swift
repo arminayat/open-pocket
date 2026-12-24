@@ -68,6 +68,25 @@ struct TranscriptionUploadChecks {
     try noTemporaryBodies()
     cases += 1
 
+    // One piece of a recording, as sent to services with short file limits.
+    let piece = try TranscriptionUploadSource.validate(audio.absoluteString, documents: documents, maxBytes: 100_000,
+      range: [70_000, 100_000])
+    let pieceBody = try TranscriptionUploadBody.prepare(source: piece, parameters: nil, mimeType: "audio/mpeg",
+      temporaryDirectory: temporary, checkCancellation: {})
+    let pieceBytes = try Data(contentsOf: pieceBody.url)
+    precondition(pieceBytes == binary.subdata(in: 70_000..<170_000) && pieceBody.bytes == 100_000)
+    pieceBody.remove()
+    try noTemporaryBodies()
+    cases += 1
+    for range in [[-1, 10], [0, 0], [200_000, 1], [150_000, 50_001], [0], [0, 1, 2], [1, Int64.max]] {
+      try rejects("piece outside the recording") {
+        _ = try TranscriptionUploadSource.validate(audio.absoluteString, documents: documents, maxBytes: 25_000_000, range: range)
+      }
+    }
+    try rejects("piece over the provider's limit") {
+      _ = try TranscriptionUploadSource.validate(audio.absoluteString, documents: documents, maxBytes: 99_999, range: [0, 100_000])
+    }
+
     let multipart = try TranscriptionUploadBody.prepare(source: source,
       parameters: ["model": "synthetic-model", "language": "日本語"], mimeType: "audio/mpeg",
       temporaryDirectory: temporary, checkCancellation: {})
@@ -163,7 +182,7 @@ struct TranscriptionUploadChecks {
     var oversizedDenied = false
     responseOperation.urlSession(session, dataTask: task,
       didReceive: HTTPURLResponse(url: target, statusCode: 200, httpVersion: nil,
-        headerFields: ["Content-Length": "8000001"])!) { oversizedDenied = $0 == .cancel }
+        headerFields: ["Content-Length": String(TranscriptionUploadOperation.responseLimit + 1)])!) { oversizedDenied = $0 == .cancel }
     precondition(oversizedDenied)
     let resendOperation = TranscriptionUploadOperation()
     var resendDenied = false

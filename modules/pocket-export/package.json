@@ -1,0 +1,9 @@
+{
+  "name": "pocket-export",
+  "version": "0.1.0",
+  "description": "Recordings as Markdown notes in a chosen folder, and to-dos in Apple Reminders",
+  "main": "index.ts",
+  "license": "MIT",
+  "author": "OpenPocket contributors",
+  "private": true
+}

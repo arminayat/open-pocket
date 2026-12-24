@@ -1,18 +1,26 @@
 import type { LocalRecording } from '../pocket/types';
-import { compareTranscriptArtifacts } from '../icloud/archive';
-import type { TranscriptArtifact } from '../icloud/types';
-import { untranscribed } from './auto';
+import { compareTranscripts, transcriptEntry } from '../icloud/archive';
+import type { LinesArtifact, TranscriptArtifact } from '../icloud/types';
+import { untranscribed, type AutoRules } from './auto';
+import {
+  activeCorrections, applyCorrections, mergeCorrections, replaceWord, validCorrection, type Correction, type StoredCorrection,
+} from './corrections';
+import { MAX_TRANSCRIPT, type TranscriptText } from './lines';
 import { knownModels, resolveModel, validModelId, type ModelChoice } from './models';
 import { getTranscriptionProvider, validateTranscriptionFile } from './providers';
 import { TranscriptionError, throwIfAborted } from './request';
-import { parseTranscripts, recordingKey, resumableJob, validApiKey, type TranscriptionCredentials, type TranscriptEntry } from './state';
-import type { ProviderId, TranscribeOptions, TranscriptionResult } from './types';
+import {
+  firstVersionAt, laterThan, parseTranscripts, recordingKey, resumableJob, transcriptMark, validApiKey, type TranscriptionCredentials, type TranscriptEntry,
+} from './state';
+import type { ProviderId, TranscribeOptions, TranscriptionResult, TranscriptSource } from './types';
 
 interface Dependencies {
   loadCredentials(): Promise<TranscriptionCredentials>;
   saveCredentials(value: TranscriptionCredentials): Promise<void>;
   loadEntries(): Promise<Record<string, TranscriptEntry>>;
   saveEntries(value: Record<string, TranscriptEntry>): Promise<void>;
+  loadCorrections(): Promise<StoredCorrection[]>;
+  saveCorrections(value: StoredCorrection[]): Promise<void>;
   checkRecording(recording: LocalRecording): void;
   transcribe(options: TranscribeOptions): Promise<TranscriptionResult>;
   /** Checks the key with the provider and returns the speech models it can use. */
@@ -31,13 +39,20 @@ const SAVE_ERROR = 'Could not save transcription data on this iPhone. Free some 
 
 function transcriptVersion(entry: TranscriptEntry | null | undefined): string {
   return entry ? JSON.stringify([entry.recordingKey, entry.provider, entry.status, entry.updatedAt,
-    entry.jobId ?? null, entry.text ?? null, entry.model ?? null, entry.errorCode ?? null, Boolean(entry.unsaved)]) : 'null';
+    entry.jobId ?? null, entry.text ?? null, entry.marks ?? null, entry.speakers ?? null, entry.model ?? null,
+    entry.errorCode ?? null, Boolean(entry.unsaved)]) : 'null';
 }
+
+const speakersOn = (credentials: TranscriptionCredentials | null, id: ProviderId) =>
+  Boolean(getTranscriptionProvider(id).speakers && (credentials?.speakers?.[id] ?? getTranscriptionProvider(id).speakers?.included));
+
+export type TranscriptionController = ReturnType<typeof createTranscriptionController>;
 
 /** One owner for credentials and billable requests; credentials never enter the React snapshot. */
 export function createTranscriptionController(deps: Dependencies) {
   let credentials: TranscriptionCredentials | null = null;
   let entries: Record<string, TranscriptEntry> = {};
+  let corrections: StoredCorrection[] = [];
   let loading = true;
   let ready = false;
   let entriesReady = false;
@@ -122,6 +137,41 @@ export function createTranscriptionController(deps: Dependencies) {
     notify();
   }
 
+  /**
+   * Replaces finished transcripts, or puts the old ones back when they can't be saved. The change is made before
+   * saving, so a transcription that finishes meanwhile is neither lost nor overwritten.
+   */
+  async function replaceEntries(next: TranscriptEntry[]): Promise<boolean> {
+    if (!entriesReady) return false;
+    const before = entries;
+    const changed = Object.fromEntries(next.map(entry => [entry.recordingKey, entry]));
+    entries = { ...entries, ...changed };
+    notify();
+    try { await deps.saveEntries(entries); return true; }
+    catch {
+      entries = Object.fromEntries(Object.entries(entries).flatMap(([key, entry]) =>
+        entry !== changed[key] ? [[key, entry]] : before[key] ? [[key, before[key]]] : []));
+      notify();
+      return false;
+    }
+  }
+
+  /** Stores a finished transcript that isn't a provider's. One that is too long could never be read again. */
+  async function keep(recording: LocalRecording, { text, marks, speakers }: TranscriptText,
+    details: Pick<TranscriptEntry, 'provider' | 'updatedAt'> & { model: string }): Promise<boolean> {
+    const saved = text.length <= MAX_TRANSCRIPT && await replaceEntries([{ recordingKey: recordingKey(recording), status: 'complete', text,
+      ...(marks ? { marks } : {}), ...(speakers ? { speakers } : {}), ...details }]);
+    const problem = saved ? null : text.length > MAX_TRANSCRIPT ? 'That text is too long for a transcript.' : SAVE_ERROR;
+    if (error !== problem) { error = problem; notify(); }
+    return saved;
+  }
+  /** Text from another app gets the corrected words too, like every new transcript. */
+  const corrected = (transcript: TranscriptText): TranscriptText =>
+    ({ ...transcript, text: applyCorrections(transcript.text, activeCorrections(corrections)) });
+
+  /** A decision about a word counts as newer than all before it, whatever another device's clock said. */
+  const decidedAt = () => laterThan(corrections.map(item => item.updatedAt).sort().at(-1));
+
   const api = {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     snapshot() {
@@ -129,13 +179,16 @@ export function createTranscriptionController(deps: Dependencies) {
       const selectedModels = Object.fromEntries((Object.keys(credentials?.keys ?? {}) as ProviderId[])
         .concat(selectedProvider).map(id => [id, resolveModel(id, credentials?.models?.[id])])) as Partial<Record<ProviderId, string>>;
       return { loading, saving, selectedProvider, savedProviders: Object.keys(credentials?.keys ?? {}) as ProviderId[],
-        selectedModels, modelLists, active, error, entries,
-        autoTranscribe: Boolean(credentials?.autoTranscribe && credentials.autoTranscribe === selectedProvider), autoPaused };
+        selectedModels, modelLists, active, error, entries, corrections, speakers: speakersOn(credentials, selectedProvider),
+        autoTranscribe: Boolean(credentials?.autoTranscribe && credentials.autoTranscribe === selectedProvider),
+        autoImports: Boolean(credentials?.autoImports), autoPaused };
     },
     load() {
       loadPromise ??= (async () => {
         // Load independently so saved transcripts remain readable if Keychain is temporarily unavailable.
         const results = await Promise.allSettled([deps.loadCredentials(), deps.loadEntries()]);
+        // A lost list only means new transcripts aren't corrected; it must not block anything else.
+        corrections = await deps.loadCorrections().catch(() => []);
         if (results[0].status === 'fulfilled') {
           credentials = results[0].value;
           for (const [id, key] of Object.entries(credentials.keys)) redactors.set(id as ProviderId, deps.registerSecret(key!));
@@ -184,25 +237,29 @@ export function createTranscriptionController(deps: Dependencies) {
       });
     },
     refreshModels,
+    async setSpeakers(id: ProviderId, enabled: boolean) {
+      await changeCredentials(current => ({ ...current, speakers: { ...current.speakers, [id]: enabled } }));
+    },
     /** Consent is bound to the selected provider; switching providers turns automatic transcription off. */
     async setAutoTranscribe(enabled: boolean) {
       const changed = await changeCredentials(current => {
-        const { autoTranscribe: _previous, ...rest } = current;
-        return enabled ? { ...rest, autoTranscribe: current.selectedProvider } : rest;
+        const { autoTranscribe: _previous, autoImports: _imports, ...rest } = current;
+        return enabled ? { ...rest, autoTranscribe: current.selectedProvider, autoImports: true } : rest;
       });
       if (changed) { autoPaused = false; notify(); }
     },
     resumeAuto() { if (autoPaused) { autoPaused = false; notify(); } },
     /** Starts the next untranscribed recording when automatic transcription is on and nothing else is running. */
-    async autoTranscribe(library: LocalRecording[]) {
+    async autoTranscribe(library: LocalRecording[], rules: AutoRules) {
       if (loading || saving || active || !ready || !credentials || autoPaused) return;
       const provider = credentials.selectedProvider;
       if (credentials.autoTranscribe !== provider || !credentials.keys[provider]) return;
-      const next = untranscribed(library, entries).find(recording => !attempted.has(recordingKey(recording)));
+      const next = untranscribed(library, entries, credentials.autoImports ? rules : { ...rules, imports: () => false })
+        .find(recording => !attempted.has(recordingKey(recording)));
       if (!next) return;
       const key = recordingKey(next);
       attempted.add(key);
-      await api.start(next, provider);
+      await api.start(next, provider, 'automatic');
       // Local pre-checks (too large, missing audio) only skip this recording; a failed request pauses the rest.
       if (entries[key]?.status === 'error') { autoPaused = true; notify(); }
     },
@@ -214,21 +271,82 @@ export function createTranscriptionController(deps: Dependencies) {
         notify();
       }
     },
-    async mergeTranscript(recording: LocalRecording, artifact: TranscriptArtifact, expectedEntry?: TranscriptEntry | null): Promise<void> {
+    /** Saves an edited transcript, or text from another app. Unfinished paid work is never replaced. */
+    async setTranscript(recording: LocalRecording, transcript: TranscriptText, origin?: { source: TranscriptSource; model: string }): Promise<boolean> {
+      const key = recordingKey(recording);
+      const previous = entries[key];
+      if (active?.recordingKey === key || resumableJob(previous)) {
+        error = 'This recording is still being transcribed. Try again when it finishes.';
+        notify();
+        return false;
+      }
+      const complete = previous?.status === 'complete' ? previous : undefined;
+      return keep(recording, origin ? corrected(transcript) : transcript, { provider: origin?.source ?? complete?.provider ?? 'other',
+        model: origin?.model ?? complete?.model ?? 'Text', updatedAt: laterThan(previous?.updatedAt) });
+    },
+    /**
+     * Text a shortcut made while the recording had the transcript `from`. It only takes that one's place: whatever came
+     * since, perhaps corrected by hand, stays. False when the text has to wait.
+     */
+    async adoptText(recording: LocalRecording, transcript: TranscriptText, { from, savedAt }: { from: string | null; savedAt: number }): Promise<boolean> {
+      const key = recordingKey(recording);
+      const previous = entries[key];
+      if (!entriesReady || active?.recordingKey === key || resumableJob(previous)) return false;
+      if (transcriptMark(previous) !== from || transcript.text.length > MAX_TRANSCRIPT) return true;
+      return keep(recording, corrected(transcript), { provider: 'other', model: 'Shortcuts',
+        updatedAt: from ? laterThan(from, Math.min(savedAt, Date.now())) : firstVersionAt(recording, true) });
+    },
+    /** Changes a word in every transcript here, and in new ones from now on. */
+    async correctEverywhere({ wrong, right }: Correction): Promise<boolean> {
+      if (!validCorrection(wrong, right)) return false;
+      const changed = Object.values(entries).flatMap(entry => {
+        if (entry.status !== 'complete' || entry.unsaved) return [];
+        const { text, count } = replaceWord(entry.text!, wrong, right);
+        return count && text.length <= MAX_TRANSCRIPT ? [{ ...entry, text, updatedAt: laterThan(entry.updatedAt) }] : [];
+      });
+      if (changed.length && !(await replaceEntries(changed))) { error = SAVE_ERROR; notify(); return false; }
+      // An earlier correction that produced this wrong word leads to the right one directly.
+      const updatedAt = decidedAt();
+      return api.adoptCorrections([{ wrong, right, updatedAt },
+        ...corrections.filter(item => item.right === wrong && item.wrong !== right).map(item => ({ ...item, right, updatedAt })),
+        // “Kathrin” becoming “Katrin” again must not be corrected back.
+        ...corrections.filter(item => item.wrong === right).map(item => ({ ...item, right: null, updatedAt }))]);
+    },
+    async removeCorrection(wrong: string): Promise<boolean> {
+      return api.adoptCorrections([{ wrong, right: null, updatedAt: decidedAt() }]);
+    },
+    /** Takes over corrections made here or on another device. */
+    async adoptCorrections(found: StoredCorrection[]): Promise<boolean> {
+      const next = mergeCorrections(corrections, found);
+      if (JSON.stringify(next) === JSON.stringify(corrections)) return true;
+      try { await deps.saveCorrections(next); }
+      catch { error = SAVE_ERROR; notify(); return false; }
+      corrections = next;
+      notify();
+      return true;
+    },
+    /** Drops the transcripts of deleted recordings. */
+    async forget(ids: ReadonlySet<string>): Promise<void> {
+      if (loading || !entriesReady) return;
+      const gone = Object.keys(entries).filter(key => ids.has(JSON.parse(key)[0]) && active?.recordingKey !== key);
+      if (!gone.length) return;
+      entries = Object.fromEntries(Object.entries(entries).filter(([key]) => !gone.includes(key)));
+      notify();
+      // Tried again at the next start if it can't be saved now.
+      await deps.saveEntries(entries).catch(() => {});
+    },
+    async mergeTranscript(recording: LocalRecording, artifact: TranscriptArtifact | LinesArtifact, expectedEntry?: TranscriptEntry | null): Promise<void> {
       if (loading || saving || active) throw new Error('Transcription is busy. Try syncing again when it finishes.');
       if (!entriesReady) throw new Error('Saved transcripts could not be read. Restart Open Pocket before syncing transcripts.');
       let nextEntry: TranscriptEntry;
       let key: string;
       try {
         key = recordingKey(recording);
-        if (artifact.schema !== 1 || artifact.kind !== 'transcript' || !artifact.model
+        if (artifact.schema !== 1 || !['transcript', 'lines'].includes(artifact.kind) || !artifact.model
           || /[\x00-\x1f\x7f]/.test(artifact.model) || new Date(artifact.updatedAt).toISOString() !== artifact.updatedAt) {
           throw new Error('Invalid transcript.');
         }
-        nextEntry = parseTranscripts([{
-          recordingKey: key, provider: artifact.provider, status: 'complete', text: artifact.text,
-          model: artifact.model, updatedAt: artifact.updatedAt,
-        }])[key];
+        nextEntry = parseTranscripts([transcriptEntry(key, artifact)])[key];
       } catch { throw new Error('The iCloud transcript is invalid. The saved transcript was kept.'); }
       const previous = entries[key];
       if (expectedEntry !== undefined && transcriptVersion(previous) !== transcriptVersion(expectedEntry)) {
@@ -237,23 +355,18 @@ export function createTranscriptionController(deps: Dependencies) {
       if (previous?.unsaved || previous?.status === 'pending' || resumableJob(previous)) {
         throw new Error('This recording has an unfinished or unsaved transcription. Finish or save it before syncing its transcript.');
       }
-      if (previous?.status === 'complete') {
-        const current: TranscriptArtifact = {
-          schema: 1, kind: 'transcript', text: previous.text!, updatedAt: previous.updatedAt,
-          provider: previous.provider, model: previous.model!,
-        };
-        if (compareTranscriptArtifacts(artifact, current) <= 0) return;
-      }
+      if (previous?.status === 'complete' && compareTranscripts(nextEntry, previous) <= 0) return;
       saving = true;
       notify();
       try {
-        const next = { ...entries, [key]: nextEntry };
-        await deps.saveEntries(next);
-        entries = next;
+        await deps.saveEntries({ ...entries, [key]: nextEntry });
+        // An edit made meanwhile stays; sync looks at this recording again.
+        if (entries[key] === previous) entries = { ...entries, [key]: nextEntry };
       } catch { throw new Error('The iCloud transcript could not be saved on this device. Try syncing again.'); }
       finally { saving = false; notify(); }
     },
-    async start(recording: LocalRecording, expectedProvider?: ProviderId) {
+    /** `again` replaces a finished transcript; the old one stays until the new one is there. */
+    async start(recording: LocalRecording, expectedProvider?: ProviderId, how: 'asked' | 'again' | 'automatic' = 'asked') {
       if (loading || saving || active) return;
       if (!ready || !credentials) {
         error = 'Saved transcription data could not be loaded. Restart Open Pocket before trying again.';
@@ -264,9 +377,13 @@ export function createTranscriptionController(deps: Dependencies) {
       try { key = recordingKey(recording); }
       catch { error = 'The saved recording is invalid.'; notify(); return; }
       const previous = entries[key];
-      if (previous?.status === 'complete' && !previous.unsaved) return;
+      const finished = previous?.status === 'complete';
+      if (finished && !previous.unsaved && how !== 'again') return;
+      const savingOnly = finished && Boolean(previous.unsaved);
+      const replacing = finished && !savingOnly;
       const resume = resumableJob(previous);
-      const provider = resume || previous?.status === 'complete' ? previous.provider : credentials.selectedProvider;
+      // Only AssemblyAI has jobs to resume, so a job's source is always a provider.
+      const provider = resume ? previous.provider as ProviderId : credentials.selectedProvider;
       if (expectedProvider && expectedProvider !== provider) {
         error = 'The transcription provider changed. Review the selected provider and confirm again.';
         notify();
@@ -274,13 +391,13 @@ export function createTranscriptionController(deps: Dependencies) {
       }
       controller = new AbortController();
       const signal = controller.signal;
-      active = { recordingKey: key, provider, stage: previous?.status === 'complete' ? 'Saving transcript' : 'Preparing transcription' };
+      active = { recordingKey: key, provider, stage: savingOnly ? 'Saving transcript' : 'Preparing transcription' };
       error = null;
       notify();
       let submitted = false;
       let prepared = false;
       try {
-        if (previous?.status === 'complete') { await persistEntries(); return; }
+        if (savingOnly) { await persistEntries(); return; }
         const apiKey = credentials.keys[provider];
         if (!apiKey) throw new LocalError(`Add your ${getTranscriptionProvider(provider).name} API key in Settings first.`);
         if (!resume) {
@@ -290,23 +407,28 @@ export function createTranscriptionController(deps: Dependencies) {
         }
         // Persist the intent before any network request. A crash then shows an interrupted attempt,
         // never an automatically retried billable request. Retain known jobs even if saving failed.
-        prepared = true;
-        await updateEntry({ recordingKey: key, provider, status: 'pending', updatedAt: new Date().toISOString(),
+        prepared = !replacing;
+        if (!replacing) await updateEntry({ recordingKey: key, provider, status: 'pending', updatedAt: new Date().toISOString(),
           ...(resume ? { jobId: previous.jobId } : {}) });
         throwIfAborted(signal);
         submitted = true;
         const result = await deps.transcribe({
           provider, key: apiKey, model: resolveModel(provider, credentials.models?.[provider]),
-          uri: recording.uri, signal, jobId: resume ? previous.jobId : undefined,
+          uri: recording.uri, bytes: recording.bytes, speakers: speakersOn(credentials, provider), signal,
+          jobId: resume ? previous.jobId : undefined,
           onStage(stage) { active = { recordingKey: key, provider, stage }; notify(); },
           async onJob(jobId) {
             // Preserve the accepted receipt in memory even when disk is full; the next attempt saves it first.
-            await updateEntry({ ...entries[key], jobId, updatedAt: new Date().toISOString() });
+            if (!replacing) await updateEntry({ ...entries[key], jobId, updatedAt: new Date().toISOString() });
           },
         });
+        if (replacing && !result.text.trim() && previous.text?.trim()) {
+          throw new LocalError(`${getTranscriptionProvider(provider).name} found no words this time, so the transcript stays as it was.`);
+        }
         // Receipt wins over cancellation: do not discard an already returned billable result.
-        await updateEntry({ ...entries[key], status: 'complete', ...result, error: undefined, errorCode: undefined,
-          updatedAt: new Date().toISOString() });
+        await updateEntry({ recordingKey: key, provider, status: 'complete', ...result,
+          text: applyCorrections(result.text, activeCorrections(corrections)),
+          updatedAt: replacing ? laterThan(previous.updatedAt) : firstVersionAt(recording, how !== 'automatic') });
       } catch (cause) {
         error = cause instanceof TranscriptionError || cause instanceof LocalError ? cause.message
           : 'Transcription could not finish. Check your provider account before trying again; it may still process and charge for the request.';

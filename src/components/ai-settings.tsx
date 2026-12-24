@@ -5,6 +5,7 @@ import { Button, Card, ListGroup, Spinner, Switch } from 'heroui-native';
 import { ChatGPTConnection } from '@/components/chatgpt-connection';
 import { AppText } from '@/components/screen';
 import { ApiKeyCard, ChoiceList, ErrorRow, LinkRows, Section } from '@/components/settings-parts';
+import { SummaryStyleSection } from '@/components/summary/style-section';
 import { useAi } from '@/contexts/ai-context';
 import { useChatGPT } from '@/contexts/chatgpt-context';
 import { usePocket } from '@/contexts/pocket-context';
@@ -22,12 +23,6 @@ export function useConnected(id: AiProviderId): boolean {
   const ai = useAi();
   const chatgpt = useChatGPT();
   return id === 'chatgpt' ? chatgpt.profiles.some(profile => profile.active && profile.planEnabled) : ai.savedProviders.includes(id);
-}
-
-function useModelLabel(id: AiProviderId): string {
-  const ai = useAi();
-  const model = ai.selectedModels[id];
-  return [...ai.modelLists[id]?.models ?? [], ...getAiProvider(id).models].find(item => item.id === model)?.label ?? model;
 }
 
 function ProviderList() {
@@ -82,25 +77,26 @@ function ModelSection({ provider }: { provider: AiProvider }) {
 /** Opt-in, per provider: each summary sends a transcript and may be billed, so turning it on is confirmed once. */
 function AutoSummarize({ provider }: { provider: AiProvider }) {
   const ai = useAi();
-  const { library } = usePocket();
+  const { library, lacksSummary } = usePocket();
   const transcription = useTranscription();
   const connected = useConnected(provider.id);
   const change = (enabled: boolean) => {
     if (!enabled) { void ai.setAutoSummarize(false); return; }
-    const count = unsummarized(library, transcription.entries, ai.entries).length;
+    const count = unsummarized(library, transcription.entries, ai.entries, lacksSummary).length;
     Alert.alert(`Summarize automatically with ${provider.name}?`,
       `Open Pocket will send each finished transcript without a summary to ${provider.name}, one at a time while the app is open. ${provider.billing} ${count === 1 ? '1 transcript is' : `${count} transcripts are`} waiting now. Failed summaries are not retried automatically.`,
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn on', onPress: () => void ai.setAutoSummarize(true) }]);
   };
   const status = !connected ? `Connect ${provider.name} first.`
     : ai.autoPaused ? 'Paused after a failed summary. It continues with the next recording when you reopen Open Pocket.'
-    : ai.autoSummarize ? 'New transcripts get a title and summary while Open Pocket is open.' : undefined;
+    : ai.autoSummarize ? `New transcripts get a title and summary while Open Pocket is open.${
+      ai.autoImports ? '' : ' To include recordings that come from iCloud, turn this off and on again.'}` : undefined;
   return (
     <Section title="Automatic" footer={status}>
       <Card><Card.Body className="flex-row items-center gap-4">
         <View className="flex-1 gap-1">
           <Card.Title>Summarize automatically</Card.Title>
-          <Card.Description>A title and summary for every transcript, using {provider.name}.</Card.Description>
+          <Card.Description>A title, summary and to-dos for every transcript, using {provider.name}.</Card.Description>
         </View>
         <Switch accessibilityLabel="Summarize automatically" isSelected={ai.autoSummarize}
           isDisabled={useBusy() || !connected} onSelectedChange={change} />
@@ -115,20 +111,19 @@ export function AiRow() {
   const router = useRouter();
   const provider = getAiProvider(ai.selectedProvider);
   const connected = useConnected(provider.id);
-  const model = useModelLabel(provider.id);
   return (
     <ListGroup.Item accessibilityRole="button" onPress={() => router.push('/settings/ai')}>
       <ListGroup.ItemContent>
-        <ListGroup.ItemTitle>AI</ListGroup.ItemTitle>
+        <ListGroup.ItemTitle>Summaries</ListGroup.ItemTitle>
         <ListGroup.ItemDescription>{ai.loading ? 'Loading…' : connected
-          ? `${provider.name} · ${model}${ai.autoSummarize ? ' · Automatic' : ''}` : `${provider.name} · Not connected`}</ListGroup.ItemDescription>
+          ? `${provider.name}${ai.autoSummarize ? ' · Automatic' : ''}` : 'With ChatGPT, Claude, OpenAI or OpenRouter'}</ListGroup.ItemDescription>
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix />
     </ListGroup.Item>
   );
 }
 
-/** The AI page: pick a provider, connect it, choose a model, and opt in to automatic summaries. */
+/** The Summaries page: pick a provider, connect it, choose a model and a style, and opt in to automatic summaries. */
 export function AiSettings() {
   const ai = useAi();
   const provider = getAiProvider(ai.selectedProvider);
@@ -153,6 +148,7 @@ export function AiSettings() {
         <Credential provider={provider} />
       </Section>
       {connected && <ModelSection provider={provider} />}
+      <SummaryStyleSection />
       <AutoSummarize provider={provider} />
       <Section title={`${provider.name} links`}>
         <LinkRows name={provider.name} links={[

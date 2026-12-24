@@ -16,7 +16,7 @@ function ICloudDetails() {
       <SheetPoint icon="folder-outline">Files → iCloud Drive → Open Pocket, with a folder for each day.</SheetPoint>
       <SheetPoint icon="person-circle-outline">Use the same Apple account on every device.</SheetPoint>
       <SheetPoint icon="lock-closed-outline">API keys and sign-ins never leave this iPhone.</SheetPoint>
-      <SheetPoint icon="shield-checkmark-outline">Nothing is deleted: turning sync off keeps every copy.</SheetPoint>
+      <SheetPoint icon="shield-checkmark-outline">Turning sync off keeps every copy. Deleting a recording deletes it on all your devices.</SheetPoint>
     </View>
     {!cloud.enabled && cloud.availability && !cloud.availability.available && <AppText className="text-sm text-warning">{cloud.availability.reason}</AppText>}
     {cloud.enabled && cloud.result && <View className="gap-1 pt-1" accessibilityLiveRegion="polite">
@@ -27,15 +27,21 @@ function ICloudDetails() {
   </>;
 }
 
+/** Turns sync on, after saying what is copied, or off. */
+export function useICloudSwitch(): (enabled: boolean) => void {
+  const cloud = useICloud();
+  return enabled => {
+    if (!enabled) { void cloud.setEnabled(false); return; }
+    Alert.alert(cloud.needsConfirmation ? 'Use the current iCloud account?' : 'Turn on iCloud sync?',
+      'Your recordings, transcripts, summaries and notes are copied to this Apple account’s iCloud Drive, and Open Pocket gets what is already there.',
+      [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn on', onPress: () => void cloud.setEnabled(true) }]);
+  };
+}
+
 /** The Settings row: switch, one status line, and ⓘ for the details sheet. */
 export function ICloudRow() {
   const cloud = useICloud();
-  const change = (enabled: boolean) => {
-    if (!enabled) { void cloud.setEnabled(false); return; }
-    Alert.alert(cloud.needsConfirmation ? 'Use the current iCloud account?' : 'Turn on iCloud sync?',
-      'Copy your downloaded recordings, completed transcripts, AI summaries, and saved notes to the current Apple account’s iCloud Drive. Open Pocket will also download recordings and text from this app’s iCloud folder.',
-      [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn on', onPress: () => void cloud.setEnabled(true) }]);
-  };
+  const change = useICloudSwitch();
   const working = cloud.loading || cloud.saving || cloud.busy;
   return (
     <ListGroup.Item accessible={false}>

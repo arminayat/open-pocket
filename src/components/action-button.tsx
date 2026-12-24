@@ -1,8 +1,8 @@
 import { Button, useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from './icon';
 
 type Props = Pick<React.ComponentProps<typeof Button>, 'onPress' | 'isDisabled' | 'accessibilityLiveRegion'> & {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
+  icon: IconName;
   label: string;
 };
 
@@ -10,9 +10,9 @@ type Props = Pick<React.ComponentProps<typeof Button>, 'onPress' | 'isDisabled' 
 export function ActionButton({ icon, label, ...props }: Props) {
   const color = useThemeColor('accent-soft-foreground');
   return (
-    <Button size="sm" variant="secondary" {...props}>
-      <Ionicons name={icon} size={16} color={color} />
-      <Button.Label>{label}</Button.Label>
+    <Button size="sm" variant="secondary" className="max-w-full" accessibilityLabel={label} {...props}>
+      <Icon name={icon} size={16} color={color} />
+      <Button.Label className="shrink" numberOfLines={1} maxFontSizeMultiplier={1.3}>{label}</Button.Label>
     </Button>
   );
 }

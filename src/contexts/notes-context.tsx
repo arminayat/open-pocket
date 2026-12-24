@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { randomUUID } from 'expo-crypto';
 import { createNotesController } from '@/lib/notes/controller';
 import { loadNotes, saveNotes } from '@/storage/notes';
+import { usePocket } from './pocket-context';
 
 function createController() {
   return createNotesController({ loadEntries: loadNotes, saveEntries: saveNotes, revision: randomUUID });
@@ -11,6 +12,7 @@ type State = ReturnType<Controller['snapshot']> & Pick<Controller, 'save' | 'mer
 const NotesContext = createContext<State | null>(null);
 
 export function NotesProvider({ children }: { children: React.ReactNode }) {
+  const { forgotten } = usePocket();
   const [client] = useState(createController);
   const [state, setState] = useState(() => client.snapshot());
   useEffect(() => {
@@ -18,6 +20,7 @@ export function NotesProvider({ children }: { children: React.ReactNode }) {
     void client.load();
     return unsubscribe;
   }, [client]);
+  useEffect(() => { if (!state.loading && !state.saving) void client.forget(forgotten); }, [client, forgotten, state.loading, state.saving]);
   return <NotesContext.Provider value={{ ...state, save: client.save, merge: client.merge, clearError: client.clearError }}>
     {children}
   </NotesContext.Provider>;

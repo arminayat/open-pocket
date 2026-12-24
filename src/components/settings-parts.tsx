@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Alert, Linking, View } from 'react-native';
 import { Button, Card, Input, ListGroup, Separator, TextField, useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon, type IconName } from './icon';
 import { AppText } from './screen';
 
 /** An iOS-style grouped section: small uppercase header, optional intro, content and footer. */
@@ -20,7 +20,7 @@ export function Section({ title, intro, footer, action, children }:
   );
 }
 
-export interface Choice { id: string; title: string; description?: string }
+export interface Choice { id: string; title: string; description?: string; onEdit?(): void }
 
 const SEARCH_AFTER = 12;
 const SEARCH_LIMIT = 30;
@@ -28,7 +28,7 @@ const SEARCH_LIMIT = 30;
 /** A single-choice ListGroup with a checkmark; long lists get a search field and show the best matches. */
 export function ChoiceList({ items, selected, disabled, onSelect, label }:
   { items: Choice[]; selected: string | undefined; disabled?: boolean; onSelect(id: string): void; label: string }) {
-  const accent = useThemeColor('accent');
+  const [accent, muted] = useThemeColor(['accent', 'muted']);
   const [query, setQuery] = useState('');
   const searchable = items.length > SEARCH_AFTER;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -54,8 +54,11 @@ export function ChoiceList({ items, selected, disabled, onSelect, label }:
               <ListGroup.ItemTitle>{item.title}</ListGroup.ItemTitle>
               {item.description && <ListGroup.ItemDescription>{item.description}</ListGroup.ItemDescription>}
             </ListGroup.ItemContent>
-            <ListGroup.ItemSuffix>
-              {active ? <Ionicons name="checkmark" size={20} color={accent} /> : <View className="w-5" />}
+            <ListGroup.ItemSuffix className="flex-row items-center gap-2">
+              {item.onEdit && <Button isIconOnly size="sm" variant="ghost" className="-my-2" isDisabled={disabled} accessibilityLabel={`Edit ${item.title}`} onPress={item.onEdit}>
+                <Icon name="create-outline" size={20} color={muted} />
+              </Button>}
+              {active ? <Icon name="checkmark" size={20} color={accent} /> : <View className="w-5" />}
             </ListGroup.ItemSuffix>
           </ListGroup.Item>
         </View>;
@@ -73,16 +76,20 @@ export function ApiKeyCard({ name, saved, disabled, onSave, onRemove, children }
   const [editing, setEditing] = useState(!saved);
   const [key, setKey] = useState('');
   const save = async () => { if (await onSave(key)) { setKey(''); setEditing(false); } };
+  const remove = () => Alert.alert(`Remove the ${name} key?`, `To use ${name} again, you have to enter a key.`, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Remove', style: 'destructive', onPress: onRemove },
+  ]);
   if (saved && !editing) {
     return (
       <Card><Card.Body className="gap-3">
         <View className="flex-row items-center gap-2">
-          <Ionicons name="checkmark-circle" size={20} color={success} />
+          <Icon name="checkmark-circle" size={20} color={success} />
           <AppText className="flex-1">API key saved</AppText>
         </View>
         <View className="flex-row gap-2">
           <Button size="sm" variant="secondary" isDisabled={disabled} onPress={() => setEditing(true)}>Replace</Button>
-          <Button size="sm" variant="danger-soft" isDisabled={disabled} onPress={onRemove}>Remove</Button>
+          <Button size="sm" variant="danger-soft" isDisabled={disabled} onPress={remove}>Remove</Button>
         </View>
       </Card.Body></Card>
     );
@@ -103,8 +110,6 @@ export function ApiKeyCard({ name, saved, disabled, onSave, onRemove, children }
   );
 }
 
-type IconName = React.ComponentProps<typeof Ionicons>['name'];
-
 /** External account pages (keys, pricing, privacy) as link rows. */
 export function LinkRows({ name, links }: { name: string; links: { label: string; icon: IconName; url: string }[] }) {
   const muted = useThemeColor('muted');
@@ -119,9 +124,9 @@ export function LinkRows({ name, links }: { name: string; links: { label: string
       {links.map((link, index) => <View key={link.label}>
         {index > 0 && <Separator className="mx-4" />}
         <ListGroup.Item accessibilityRole="link" onPress={() => void open(link.url)}>
-          <ListGroup.ItemPrefix><Ionicons name={link.icon} size={20} color={muted} /></ListGroup.ItemPrefix>
+          <ListGroup.ItemPrefix><Icon name={link.icon} size={20} color={muted} /></ListGroup.ItemPrefix>
           <ListGroup.ItemContent><ListGroup.ItemTitle>{link.label}</ListGroup.ItemTitle></ListGroup.ItemContent>
-          <ListGroup.ItemSuffix><Ionicons name="open-outline" size={16} color={muted} /></ListGroup.ItemSuffix>
+          <ListGroup.ItemSuffix><Icon name="open-outline" size={16} color={muted} /></ListGroup.ItemSuffix>
         </ListGroup.Item>
       </View>)}
     </ListGroup>

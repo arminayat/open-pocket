@@ -8,6 +8,7 @@ import { parseTranscriptionCredentials, type TranscriptionCredentials } from '..
 import type { ProviderId, TranscribeOptions, TranscriptionUploadRequest } from '../src/lib/transcription/types';
 
 const key = 'synthetic-private-key';
+const read = async () => new Uint8Array([1, 2, 3]);
 const signal = () => new AbortController().signal;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 /** Records each request and answers with the given body. */
@@ -77,13 +78,13 @@ test('the chosen model reaches each provider request, encoded where it enters a 
     return { status: 200, body: JSON.stringify(request.url.includes('deepgram') ? { results: { channels: [{ alternatives: [{ transcript: 'Hi.' }] }] } } : { text: 'Hi.' }) };
   };
   const base = { key, uri: 'file:///recording.mp3', signal: signal(), onJob: async () => {}, onStage: () => {} };
-  assert.deepEqual(await transcribe({ ...base, provider: 'openai', model: 'whisper-1' }, { upload, fetch: fetcher({}).fetch }), { text: 'Hi.', model: 'whisper-1' });
-  await transcribe({ ...base, provider: 'deepgram', model: 'nova-2-meeting' }, { upload, fetch: fetcher({}).fetch });
-  await transcribe({ ...base, provider: 'elevenlabs', model: 'scribe_v2_medical' }, { upload, fetch: fetcher({}).fetch });
+  assert.deepEqual(await transcribe({ ...base, provider: 'openai', model: 'whisper-1' }, { upload, read, fetch: fetcher({}).fetch }), { text: 'Hi.', model: 'whisper-1' });
+  await transcribe({ ...base, provider: 'deepgram', model: 'nova-2-meeting' }, { upload, read, fetch: fetcher({}).fetch });
+  await transcribe({ ...base, provider: 'elevenlabs', model: 'scribe_v2_medical' }, { upload, read, fetch: fetcher({}).fetch });
   assert.equal(sent[0].parameters?.model, 'whisper-1');
   assert.match(sent[1].url, /^https:\/\/api\.deepgram\.com\/v1\/listen\?model=nova-2-meeting&/);
   assert.equal(sent[2].parameters?.model_id, 'scribe_v2_medical');
-  await assert.rejects(transcribe({ ...base, provider: 'deepgram', model: 'nova-3&mip_opt_out=false' }, { upload, fetch: fetcher({}).fetch }), { code: 'invalid-request' });
+  await assert.rejects(transcribe({ ...base, provider: 'deepgram', model: 'nova-3&mip_opt_out=false' }, { upload, read, fetch: fetcher({}).fetch }), { code: 'invalid-request' });
   assert.equal(sent.length, 3);
 });
 
@@ -95,8 +96,8 @@ test('AssemblyAI sends the chosen model alone, or its automatic fallback pair', 
   }) as unknown as typeof globalThis.fetch;
   const upload = async () => ({ status: 200, body: JSON.stringify({ upload_url: 'https://cdn.assemblyai.com/upload/abc' }) });
   const base: TranscribeOptions = { provider: 'assemblyai', key, uri: 'file:///recording.mp3', signal: signal(), onJob: async () => {}, onStage: () => {} };
-  await transcribe({ ...base, model: 'universal-2' }, { upload, fetch });
-  await transcribe({ ...base, model: ASSEMBLY_AUTO }, { upload, fetch });
+  await transcribe({ ...base, model: 'universal-2' }, { upload, read, fetch });
+  await transcribe({ ...base, model: ASSEMBLY_AUTO }, { upload, read, fetch });
   assert.deepEqual(bodies.map(body => (body as { speech_models: string[] }).speech_models), [['universal-2'], ['universal-3-5-pro', 'universal-2']]);
 });
 
@@ -115,6 +116,7 @@ test('the controller checks a saved key, keeps documented models after failures,
   const client = createTranscriptionController({
     loadCredentials: async () => structuredClone(stored), saveCredentials: async value => { stored = structuredClone(value); },
     loadEntries: async () => ({}), saveEntries: async () => {}, checkRecording: () => {}, registerSecret: () => () => {},
+    loadCorrections: async () => [], saveCorrections: async () => {},
     listModels: () => answer(),
     transcribe: async options => { sent.push(options); return { text: 'Hi.', model: options.model! }; },
   });

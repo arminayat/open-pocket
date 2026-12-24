@@ -8,6 +8,8 @@ export interface AiSettings {
   models: Partial<Record<AiProviderId, string>>;
   /** Provider the user agreed to automatic summaries with; absent means off. */
   autoSummarize?: AiProviderId;
+  /** They agreed to it for recordings that came through iCloud too. Earlier versions of the question left those out. */
+  autoImports?: true;
 }
 
 export interface SummaryEntry {
@@ -40,7 +42,8 @@ export function parseAiSettings(text: string): AiSettings {
     models[id] = model;
   }
   if (value.autoSummarize !== undefined && !isAiProviderId(value.autoSummarize)) throw new Error('Invalid saved AI settings.');
-  return { selectedProvider: value.selectedProvider, keys, models, ...(value.autoSummarize ? { autoSummarize: value.autoSummarize } : {}) };
+  return { selectedProvider: value.selectedProvider, keys, models, ...(value.autoSummarize ? { autoSummarize: value.autoSummarize } : {}),
+    ...(value.autoSummarize && value.autoImports === true ? { autoImports: true } : {}) };
 }
 
 /** Same relative recording identity as transcripts and notes; no device container paths. */

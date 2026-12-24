@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { ListGroup, useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
 import { usePocket } from '@/contexts/pocket-context';
+import { Icon } from './icon';
 import { AppText } from './screen';
 import { Sheet, SheetLead, SheetPoint } from './sheet';
 import { useCopy } from './use-copy';
@@ -24,7 +24,7 @@ function KeyField({ value }: { value: string }) {
       </AppText>
       <Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide key' : 'Show key'} hitSlop={12}
         onPress={() => setShown(!shown)} className="active:opacity-50">
-        <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={22} color={muted} />
+        <Icon name={shown ? 'eye-off-outline' : 'eye-outline'} size={22} color={muted} />
       </Pressable>
     </View>
   );
@@ -39,16 +39,14 @@ export function MacKeyRow() {
   const { state, copy } = useCopy(key ?? '');
   if (!key) return null;
   return <>
-    <ListGroup>
-      <ListGroup.Item accessibilityRole="button" onPress={() => setOpen(true)}>
-        <ListGroup.ItemPrefix><Ionicons name="laptop-outline" size={20} color={muted} /></ListGroup.ItemPrefix>
-        <ListGroup.ItemContent>
-          <ListGroup.ItemTitle>Open Pocket for Mac</ListGroup.ItemTitle>
-          <ListGroup.ItemDescription>Copy your Pocket’s key to your Mac</ListGroup.ItemDescription>
-        </ListGroup.ItemContent>
-        <ListGroup.ItemSuffix />
-      </ListGroup.Item>
-    </ListGroup>
+    <ListGroup.Item accessibilityRole="button" onPress={() => setOpen(true)}>
+      <ListGroup.ItemPrefix><Icon name="laptop-outline" size={20} color={muted} /></ListGroup.ItemPrefix>
+      <ListGroup.ItemContent>
+        <ListGroup.ItemTitle>Open Pocket for Mac</ListGroup.ItemTitle>
+        <ListGroup.ItemDescription>Copy your Pocket’s key to your Mac</ListGroup.ItemDescription>
+      </ListGroup.ItemContent>
+      <ListGroup.ItemSuffix />
+    </ListGroup.Item>
     <Sheet title="Use Pocket on your Mac" visible={open} onClose={() => setOpen(false)}
       primary={{ label: state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy key', onPress: copy }}>
       <SheetLead>Open Pocket for Mac connects with the same key your Pocket accepted here.</SheetLead>
@@ -56,8 +54,8 @@ export function MacKeyRow() {
       <View className="gap-3 pt-1">
         <SheetPoint icon="download-outline">Get the Mac app from the same TestFlight beta, or from github.com/arminayat/open-pocket.</SheetPoint>
         <SheetPoint icon="cloud-outline">With iCloud Keychain on and the same Apple Account, the TestFlight Mac app gets this key by itself.</SheetPoint>
-        <SheetPoint icon="copy-outline">Otherwise copy the key, then click Paste key in the Mac app’s Set up. With the same Apple Account on both, your Mac can paste what this iPhone copied.</SheetPoint>
-        <SheetPoint icon="bluetooth">Pocket connects to one device at a time. Tap ⋯ → Disconnect on the recorder card here so your Mac can connect.</SheetPoint>
+        <SheetPoint icon="copy-outline">Otherwise copy the key. On the Mac, open Other ways to add the key in the first setup step and click Paste key. With the same Apple Account on both, your Mac can paste what this iPhone copied.</SheetPoint>
+        <SheetPoint icon="bluetooth">Pocket connects to one device at a time. Turn on Share Pocket with my Mac in Settings, and close Open Pocket here when your Mac should have it.</SheetPoint>
         <SheetPoint icon="lock-closed-outline">Keep it private: anyone with this key can connect to your Pocket.</SheetPoint>
       </View>
     </Sheet>

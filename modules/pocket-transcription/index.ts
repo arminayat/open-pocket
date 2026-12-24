@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 type NativeTranscription = {
   reserve(): string;
   upload(id: string, url: string, headers: Record<string, string>, parameters: Record<string, string> | null,
-    mimeType: string, uri: string): Promise<{ status: number; body: string }>;
+    mimeType: string, uri: string, range: [offset: number, length: number] | null): Promise<{ status: number; body: string }>;
   cancel(id: string): void;
 };
 

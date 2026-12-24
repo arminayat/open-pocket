@@ -108,5 +108,15 @@ export function createNotesController(deps: Dependencies) {
         throw new Error(error);
       } finally { saving = false; notify(); }
     },
+    /** Drops the notes of deleted recordings. */
+    async forget(ids: ReadonlySet<string>): Promise<void> {
+      if (unavailable()) return;
+      const kept = Object.entries(entries).filter(([key]) => !ids.has(JSON.parse(key)[0]));
+      if (kept.length === Object.keys(entries).length) return;
+      entries = Object.fromEntries(kept);
+      notify();
+      // Tried again at the next start if it can't be saved now.
+      await deps.saveEntries(entries).catch(() => {});
+    },
   };
 }

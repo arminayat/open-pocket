@@ -3,9 +3,10 @@ import { PocketOAuthLoopback } from '../../../modules/pocket-wifi';
 import * as WebBrowser from 'expo-web-browser';
 import { diagnostics, safeErrorMessage } from '../diagnostics';
 import { acquireOAuthSession } from '../oauth-session';
+import { PocketError } from '../pocket/protocol';
 import {
   APP_CALLBACK_URI, deriveCandidateKey, DISCOVERY_URL, loopbackRedirectUri, MCP_URL, objectValue,
-  parseOAuthMetadata, parseRegistration, registrationBody, validateAuthorizationResult,
+  parseOAuthMetadata, parseRegistration, REFUSED, registrationBody, UNFINISHED, validateAuthorizationResult,
 } from './helpers';
 import { PocketHttpError, readPocketAccount, requestJson } from './http';
 
@@ -37,7 +38,7 @@ async function accountConnection(credential: string,
 export async function connectWithApiKey(apiKey: string): Promise<PocketAccountConnection> {
   let credential = apiKey.trim();
   if (!/^pk_[A-Za-z0-9_-]+$/.test(credential) || credential.length > 4096) {
-    throw new Error('Enter a Pocket API key starting with pk_. Find it in Pocket Settings → Developer → API Keys.');
+    throw new Error('That isn’t a Pocket API key. It starts with pk_, and the official Pocket app has it in Settings → Developer → API Keys.');
   }
   try { return await accountConnection(credential, 'api-key'); }
   catch (error) { throw new Error(safeErrorMessage(error)); }
@@ -60,7 +61,7 @@ export async function signInToPocket(): Promise<PocketAccountConnection> {
       });
     } catch (error) {
       if (error instanceof PocketHttpError) {
-        throw new Error('Pocket did not accept registration for this app. Use an API key or device key instead.');
+        throw new Error(REFUSED);
       }
       throw error;
     }
@@ -82,17 +83,17 @@ export async function signInToPocket(): Promise<PocketAccountConnection> {
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => {
           try { WebBrowser.dismissAuthSession(); } catch { /* Native session may have already closed. */ }
-          reject(new Error('Pocket sign-in timed out. Try again or use an API key.'));
+          reject(new Error('Pocket sign-in took too long. Try again.'));
         }, SIGN_IN_TIMEOUT_MS);
       }),
     ]).finally(() => { if (timeout) clearTimeout(timeout); });
-    if (session.type === 'cancel' || session.type === 'dismiss') throw new Error('Pocket sign-in was cancelled.');
+    if (session.type === 'cancel' || session.type === 'dismiss') throw new PocketError('cancelled', 'Pocket sign-in was cancelled.');
     const result = session.type === 'success' ? request.parseReturnUrl(session.url) : null;
-    if (result?.type !== 'success') throw new Error('Pocket sign-in could not complete. Try an API key or device key instead.');
+    if (result?.type !== 'success') throw new Error(UNFINISHED);
     const code = validateAuthorizationResult(request.state, result.params);
     const forgetCode = diagnostics.registerSecret(code);
     try {
-      if (!request.codeVerifier) throw new Error('Pocket sign-in verification was incomplete. Start again.');
+      if (!request.codeVerifier) throw new Error(UNFINISHED);
       const tokens = objectValue(await requestJson(metadata.tokenEndpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -102,7 +103,7 @@ export async function signInToPocket(): Promise<PocketAccountConnection> {
       }));
       if (!tokens || typeof tokens.access_token !== 'string' || !tokens.access_token ||
           (typeof tokens.token_type === 'string' && tokens.token_type.toLowerCase() !== 'bearer')) {
-        throw new Error('Pocket did not return valid authorization. Try signing in again.');
+        throw new Error(UNFINISHED);
       }
       token = tokens.access_token;
       tokens.access_token = ''; tokens.refresh_token = ''; tokens.id_token = '';
@@ -111,7 +112,8 @@ export async function signInToPocket(): Promise<PocketAccountConnection> {
   } catch (error) {
     const message = safeErrorMessage(error);
     diagnostics.log('account', message);
-    throw new Error(message);
+    // Whoever closed the page knows that they did.
+    throw error instanceof PocketError ? error : new Error(message);
   } finally {
     token = ''; forgetEphemeral();
     await PocketOAuthLoopback.stop().catch(() => {});

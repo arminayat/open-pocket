@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable } from 'react-native';
 import { useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Icon } from './icon';
 import { AppText } from './screen';
 import { Sheet, type SheetAction } from './sheet';
 
@@ -16,7 +16,7 @@ export function LearnMore({ title, icon = false, primary, children }:
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Learn more about ${title}`} hitSlop={12}
       onPress={() => setOpen(true)} className="active:opacity-50">
-      {icon ? <Ionicons name="information-circle-outline" size={24} color={accent} />
+      {icon ? <Icon name="information-circle-outline" size={24} color={accent} />
         : <AppText className="text-sm" style={{ fontFamily: 'Inter_500Medium' }}>Learn more</AppText>}
     </Pressable>
     <Sheet title={title} visible={open} onClose={() => setOpen(false)} primary={primary}>{children}</Sheet>

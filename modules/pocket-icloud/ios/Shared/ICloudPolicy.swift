@@ -15,7 +15,7 @@ enum ICloudError: String, LocalizedError {
 
   var errorDescription: String? {
     switch self {
-    case .unavailable: return "iCloud Drive is unavailable. Check iCloud Drive and this app's signing configuration."
+    case .unavailable: return "iCloud Drive isn’t available. Check in Settings that it’s on for Open Pocket."
     case .account: return "The iCloud account changed. Enable sync again for the current account."
     case .cancelled: return "iCloud sync stopped."
     case .path: return "An iCloud recording file has an unsupported location."
@@ -48,9 +48,9 @@ enum ICloudPolicy {
   }
 
   static func component(_ value: String) throws -> String {
-    guard (1...200).contains(value.utf8.count), !value.hasPrefix("."), value != "..",
-      value.trimmingCharacters(in: .whitespaces) == value,
-      !value.unicodeScalars.contains(where: { "/\\:".unicodeScalars.contains($0) || CharacterSet.controlCharacters.contains($0) })
+    guard (1...200).contains(value.utf8.count), !value.hasPrefix("."), value.trimmingCharacters(in: .whitespaces) == value,
+      // Not `CharacterSet.controlCharacters`: that includes what joins the people of a family emoji.
+      !value.unicodeScalars.contains(where: { "/\\:".unicodeScalars.contains($0) || $0.value < 0x20 || $0.value == 0x7F })
     else { throw ICloudError.path }
     return value
   }
@@ -67,12 +67,54 @@ enum ICloudPolicy {
       if name != "recording.json" {
         let ext = (name as NSString).pathExtension
         let base = (name as NSString).deletingPathExtension
-        guard let prefix = ["transcript-", "note-", "summary-"].first(where: { base.hasPrefix($0) }),
+        guard let prefix = ["transcript-", "lines-", "note-", "summary-"].first(where: { base.hasPrefix($0) }),
           isDigest(String(base.dropFirst(prefix.count))),
-          ext == "json" || (prefix == "transcript-" ? ext == "txt" : ext == "md") else { throw ICloudError.path }
+          ext == "json" || (["transcript-", "lines-"].contains(prefix) ? ext == "txt" : ext == "md") else { throw ICloudError.path }
       }
     }
     return value
+  }
+
+  /// What one device tells the others: `<device id>.json` in the container's `devices` folder, outside Documents.
+  static func deviceFile(_ id: String) throws -> String {
+    guard id.utf8.count == 36, id == id.lowercased(), UUID(uuidString: id) != nil else { throw ICloudError.path }
+    return "\(id).json"
+  }
+
+  /// A replaced transcript is the only document that may be deleted by itself.
+  static func transcript(_ value: String) throws -> String {
+    let name = (try path(value, audio: false) as NSString).lastPathComponent
+    guard name.hasPrefix("transcript-") || name.hasPrefix("lines-") else { throw ICloudError.path }
+    return value
+  }
+
+  /// Deletes a recording's own files, or only its audio. Anything else in the folder, and then the folder, stays.
+  static func deleteFiles(in directory: URL, folder: String, keepText: Bool) throws {
+    let own = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).compactMap { url -> (url: URL, name: String)? in
+      var name = url.lastPathComponent
+      // Files that were never downloaded are listed like `.audio.mp3.icloud` on older systems.
+      if name.hasPrefix("."), name.hasSuffix(".icloud") { name = String(name.dropFirst().dropLast(7)) }
+      // iCloud adds a number when two devices saved the same file at the same moment: `audio 2.mp3`.
+      name = name.replacingOccurrences(of: " [0-9]+(?=\\.[a-z0-9]+$)", with: "", options: .regularExpression)
+      return keepText ? (name == "audio.mp3" ? (url, name) : nil) : (try? path("\(folder)/\(name)")).map { _ in (url, name) }
+    }
+    // The metadata goes last, so an interrupted deletion is still recognized and finished later.
+    for file in own.sorted(by: { $0.name != "recording.json" && $1.name == "recording.json" }) {
+      try FileManager.default.removeItem(at: file.url)
+    }
+    if !keepText { removeEmpty(directory) }
+  }
+
+  static func removeEmpty(_ folder: URL, unless root: URL? = nil) {
+    guard folder.standardizedFileURL.path != root?.standardizedFileURL.path,
+      (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.filter({ $0 != ".DS_Store" }).isEmpty == true else { return }
+    try? FileManager.default.removeItem(at: folder)
+  }
+
+  /// Whether a folder's `recording.json` describes the recording with this checksum.
+  static func describes(_ manifest: Data, sha256: String) -> Bool {
+    guard let value = try? JSONSerialization.jsonObject(with: manifest) as? [String: Any] else { return false }
+    return isDigest(sha256) && value["sha256"] as? String == sha256
   }
 
   /// iOS reports the container as `/private/var/…` from listings and metadata but `/var/…` once symlinks are

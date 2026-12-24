@@ -18,10 +18,11 @@ struct ICloudChecks {
     let digest = String(repeating: "a", count: 64)
     let folder = "2026-10-23_123456-" + digest
     let paths = ["audio.mp3", "recording.json", "transcript-\(digest).json", "transcript-\(digest).txt",
+      "lines-\(digest).json", "lines-\(digest).txt",
       "note-\(digest).json", "note-\(digest).md", "summary-\(digest).json", "summary-\(digest).md"]
     for name in paths { _ = try ICloudPolicy.path(folder + "/" + name); cases += 1 }
     // Readable folder names (date, time, title), including ones people rename by hand.
-    for name in ["2026-10-23 12.34", "2026-10-23/12.34 – Budget review", "2026-10-23/12.34 (aaaaaa) – Ünïcödé 会议", "Salary talk"] {
+    for name in ["2026-10-23 12.34", "2026-10-23/12.34 – Budget review", "2026-10-23/12.34 (aaaaaa) – Ünïcödé 会议", "2026-10-23/12.34 – 👩‍💻 Planning", "Salary talk"] {
       _ = try ICloudPolicy.path(name + "/recording.json"); cases += 1
     }
     for path in ["../audio.mp3", folder + "/../audio.mp3", "/" + folder + "/audio.mp3", folder + "//audio.mp3",
@@ -111,6 +112,45 @@ struct ICloudChecks {
     try large.truncate(atOffset: UInt64(ICloudPolicy.textLimit + 1))
     try large.close()
     try rejects("text size") { _ = try ICloudPolicy.readText(text) }
+
+    // Deleting touches a recording's own files only, metadata last, and leaves what a person added.
+    let day = root.appendingPathComponent("2026-10-23")
+    let recordingFolder = day.appendingPathComponent("12.34 – Call")
+    func fill(_ names: [String]) throws {
+      try files.createDirectory(at: recordingFolder, withIntermediateDirectories: true)
+      for name in names { try Data(name.utf8).write(to: recordingFolder.appendingPathComponent(name)) }
+    }
+    func left() throws -> [String] { try files.contentsOfDirectory(atPath: recordingFolder.path).sorted() }
+    try fill(["audio.mp3", "recording.json", "lines-\(digest).json", "lines-\(digest).txt", "note-\(digest).md", "contract.pdf"])
+    try ICloudPolicy.deleteFiles(in: recordingFolder, folder: "2026-10-23/12.34 – Call", keepText: true)
+    let withoutAudio = try left()
+    precondition(withoutAudio == ["contract.pdf", "lines-\(digest).json", "lines-\(digest).txt", "note-\(digest).md", "recording.json"])
+    try ICloudPolicy.deleteFiles(in: recordingFolder, folder: "2026-10-23/12.34 – Call", keepText: false)
+    let personal = try left()
+    precondition(personal == ["contract.pdf"])
+    try files.removeItem(at: recordingFolder.appendingPathComponent("contract.pdf"))
+    try fill([".audio.mp3.icloud", "audio 2.mp3", "lines-\(digest) 12.json", "recording 2.json", "recording.json"])
+    try ICloudPolicy.deleteFiles(in: recordingFolder, folder: "2026-10-23/12.34 – Call", keepText: false)
+    precondition(!files.fileExists(atPath: recordingFolder.path))
+    ICloudPolicy.removeEmpty(day, unless: day)
+    precondition(files.fileExists(atPath: day.path))
+    ICloudPolicy.removeEmpty(day, unless: root)
+    precondition(!files.fileExists(atPath: day.path))
+    precondition(ICloudPolicy.describes(Data("{\"sha256\":\"\(digest)\"}".utf8), sha256: digest))
+    precondition(!ICloudPolicy.describes(Data("{\"sha256\":\"\(String(repeating: "b", count: 64))\"}".utf8), sha256: digest))
+    precondition(!ICloudPolicy.describes(Data("[]".utf8), sha256: digest))
+    cases += 8
+    let device = "0b9f9c1e-5a51-4c0e-9d3a-0f2a3b4c5d6e"
+    let deviceFile = try ICloudPolicy.deviceFile(device)
+    precondition(deviceFile == device + ".json")
+    cases += 1
+    for id in ["", "../" + device, device.uppercased(), device + "x", String(repeating: "a", count: 36)] {
+      try rejects("device note name") { _ = try ICloudPolicy.deviceFile(id) }
+    }
+    _ = try ICloudPolicy.transcript(folder + "/lines-\(digest).txt")
+    for name in ["recording.json", "audio.mp3", "note-\(digest).json", "summary-\(digest).md"] {
+      try rejects("only transcripts are pruned") { _ = try ICloudPolicy.transcript(folder + "/" + name) }
+    }
 
     // Synthetic identity injection: no OS iCloud account or container is queried by these checks.
     let accountIdentity = ICloudAccountIdentity()

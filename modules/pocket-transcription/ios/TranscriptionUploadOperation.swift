@@ -3,7 +3,8 @@ import Foundation
 /// A single POST attempt. A reserved instance can be cancelled before preparation or URLSession starts.
 final class TranscriptionUploadOperation: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   typealias Completion = (Result<(status: Int, body: String), TranscriptionUploadError>) -> Void
-  private static let responseLimit = 8_000_000
+  /// Replies with a time for every word take about 2 MB per hour of speech.
+  static let responseLimit = 40_000_000
   private let lock = NSLock()
   private var cancellation: TranscriptionUploadError?
   private var claimed = false
@@ -38,7 +39,7 @@ final class TranscriptionUploadOperation: NSObject, URLSessionDataDelegate, @unc
   }
 
   func start(url: String, headers: [String: String], parameters: [String: String]?, mimeType: String,
-    uri: String, documents: URL, completion: @escaping Completion) {
+    uri: String, range: [Int64]? = nil, documents: URL, completion: @escaping Completion) {
     self.completion = completion
     let timeout = DispatchWorkItem { [weak self] in self?.cancel(.timeout) }
     timer = timeout
@@ -48,7 +49,7 @@ final class TranscriptionUploadOperation: NSObject, URLSessionDataDelegate, @unc
         try self.checkCancellation()
         let target = try TranscriptionUploadTarget.validate(url, multipart: parameters != nil)
         let safeHeaders = try TranscriptionUploadTarget.headers(headers)
-        let source = try TranscriptionUploadSource.validate(uri, documents: documents, maxBytes: target.maxBytes)
+        let source = try TranscriptionUploadSource.validate(uri, documents: documents, maxBytes: target.maxBytes, range: range)
         let prepared = try TranscriptionUploadBody.prepare(source: source, parameters: parameters,
           mimeType: mimeType, checkCancellation: self.checkCancellation)
         // From here finish owns cleanup, including cancellation immediately after preparation.

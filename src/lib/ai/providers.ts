@@ -45,7 +45,7 @@ export const AI_PROVIDERS: readonly AiProvider[] = [
       { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', note: 'Higher quality' },
       { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', note: 'Most capable' },
     ],
-    description: 'Your own Anthropic API key, scoped to a workspace. Content is not retained by default.',
+    description: 'Your own Anthropic API key. When you create it, choose a workspace. Anthropic doesn’t keep your text by default.',
     billing: 'Billed to your Anthropic API account, separately from a Claude subscription.',
     apiKeyUrl: 'https://platform.claude.com/settings/keys', pricingUrl: 'https://platform.claude.com/docs/en/about-claude/pricing',
     privacyUrl: 'https://platform.claude.com/docs/en/manage-claude/api-and-data-retention',
@@ -77,4 +77,10 @@ export function validAiModelId(value: unknown): value is string {
 
 export function resolveAiModel(provider: AiProviderId, chosen: string | undefined): string {
   return validAiModelId(chosen) ? chosen : getAiProvider(provider).model;
+}
+
+/** Who wrote a summary: the model where it has a familiar name, otherwise its provider. */
+export function writerName({ provider, model }: { provider: AiProviderId; model: string }): string {
+  const { name, models } = getAiProvider(provider);
+  return models.find(item => item.id === model)?.label ?? name;
 }

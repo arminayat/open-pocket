@@ -2,7 +2,8 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 export type ICloudStatus = { available: boolean; accountId: string | null; reason: string };
-export type ICloudFile = { path: string; downloaded: boolean; uploaded: boolean; conflict: boolean };
+/** `modified` is in milliseconds, and missing when iCloud doesn't know it. */
+export type ICloudFile = { path: string; downloaded: boolean; uploaded: boolean; conflict: boolean; modified?: number };
 export type ICloudScan = { gathering: boolean; files: ICloudFile[]; errors: number };
 
 export type NativeICloud = {
@@ -16,6 +17,10 @@ export type NativeICloud = {
   readText(session: string, path: string): Promise<string | null>;
   downloadAudio(session: string, path: string, bytes: number, sha256: string): Promise<string | null>;
   moveFolder(session: string, from: string, to: string, sha256: string): Promise<void>;
+  removeRecording(session: string, folder: string, sha256: string, keepText: boolean): Promise<void>;
+  removeText(session: string, path: string): Promise<void>;
+  readDevices(session: string): Promise<{ id: string; text?: string }[]>;
+  writeDevice(session: string, id: string, text: string): Promise<void>;
   addListener(event: 'change', listener: () => void): { remove(): void };
 };
 
@@ -52,6 +57,10 @@ export function requireICloudNative(): NativeICloud {
     readText: (...args) => native.readText(...args),
     downloadAudio: (...args) => native.downloadAudio(...args),
     moveFolder: (...args) => native.moveFolder(...args),
+    removeRecording: (...args) => native.removeRecording(...args),
+    removeText: (...args) => native.removeText(...args),
+    readDevices: session => native.readDevices(session),
+    writeDevice: (...args) => native.writeDevice(...args),
     addListener: (...args) => native.addListener(...args),
   };
 }

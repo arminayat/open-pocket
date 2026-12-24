@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button, Card, useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
+import { Icon } from '@/components/icon';
 import { ActionButton } from '@/components/action-button';
 import { NoteEditor, useNoteMarkdownStyle } from '@/components/note-editor';
 import { AppText } from '@/components/screen';
@@ -49,7 +49,7 @@ export function RecordingNotes({ recording }: { recording: LocalRecording }) {
       <Card.Title className="flex-1">Notes</Card.Title>
       {Boolean(entry?.text) && <Button isIconOnly size="sm" variant="ghost" className="-my-2 -mr-2" isDisabled={disabled}
         accessibilityLabel="Edit notes" onPress={edit}>
-        <Ionicons name="create-outline" size={20} color={foreground} />
+        <Icon name="create-outline" size={20} color={foreground} />
       </Button>}
     </View>
     {entry?.text ? <EnrichedMarkdownText markdown={entry.text} markdownStyle={style} /> : <>

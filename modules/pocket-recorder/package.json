@@ -1,0 +1,9 @@
+{
+  "name": "pocket-recorder",
+  "version": "0.1.0",
+  "description": "The Pocket while Open Pocket isn't open: new recordings, controls, Shortcuts and the reminder",
+  "main": "index.ts",
+  "license": "MIT",
+  "author": "OpenPocket contributors",
+  "private": true
+}

@@ -10,7 +10,8 @@ export function parseLibraryIndex(value: unknown): StoredRecording[] {
       typeof item.id === 'string' && typeof item.date === 'string' && typeof item.timestamp === 'string' &&
       Number.isFinite(item.durationSeconds) && item.durationSeconds >= 0 &&
       Number.isSafeInteger(item.bytes) && item.bytes > 0 &&
-      ['bluetooth', 'wifi', 'icloud'].includes(item.transport) && typeof item.downloadedAt === 'string';
+      ['bluetooth', 'wifi', 'icloud'].includes(item.transport) && typeof item.downloadedAt === 'string' &&
+      (item.textOnly === undefined || (typeof item.textOnly === 'string' && /^[a-f0-9]{64}$/.test(item.textOnly)));
   });
 }
 

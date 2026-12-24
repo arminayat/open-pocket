@@ -9,6 +9,8 @@ final class ICloudDocuments {
   private let change: () -> Void
   private lazy var discovery = ICloudDiscovery(change: change)
   private var identityObserver: NSObjectProtocol?
+  /// Conflicting versions of device notes that were read. Only these are given up when the note is written again.
+  private var readVersions: Set<URL> = []
 
   init(change: @escaping () -> Void) {
     self.change = change
@@ -64,7 +66,7 @@ final class ICloudDocuments {
       try gate.withActive(session) {
         rootsLock.lock(); roots = [session: root]; rootsLock.unlock()
       }
-      discovery.start(session: session, root: root, valid: { (try? self.gate.check(session)) != nil })
+      discovery.start(session: session, root: container, valid: { (try? self.gate.check(session)) != nil })
       return session
     } catch {
       gate.cancel(session)
@@ -320,6 +322,95 @@ final class ICloudDocuments {
     if changed { change() }
   }
 
+  /// Deletes this recording's own files, or only its audio. The folder goes too once nothing else is in it.
+  func removeRecording(session: String, folder: String, sha256: String, keepText: Bool) throws {
+    let root = try root(session)
+    let source = root.appendingPathComponent(try ICloudPolicy.folder(folder), isDirectory: true)
+    // Only a folder whose metadata names this very recording is touched.
+    let manifest = source.appendingPathComponent("recording.json")
+    guard let described = try readReady(session: session, root: root, source: manifest, read: ICloudPolicy.readText) else {
+      throw ICloudError.pending
+    }
+    guard ICloudPolicy.describes(described, sha256: sha256) else { throw ICloudError.conflict }
+    try coordinateDelete(source, whole: !keepText) { target in
+      try self.gate.withActive(session) {
+        try ICloudPolicy.safe(target, within: root)
+        try ICloudPolicy.deleteFiles(in: target, folder: folder, keepText: keepText)
+        if !keepText { ICloudPolicy.removeEmpty(target.deletingLastPathComponent(), unless: root) }
+      }
+    }
+    change()
+  }
+
+  func removeText(session: String, path: String) throws {
+    let root = try root(session)
+    let source = root.appendingPathComponent(try ICloudPolicy.transcript(path))
+    try coordinateDelete(source, whole: true) { target in
+      try self.gate.withActive(session) {
+        try ICloudPolicy.safe(target, within: root)
+        if self.files.fileExists(atPath: target.path) { try self.files.removeItem(at: target) }
+      }
+    }
+  }
+
+  private func devices(_ session: String) throws -> URL {
+    try root(session).deletingLastPathComponent().appendingPathComponent("devices", isDirectory: true)
+  }
+
+  /// Every device's note. One that iCloud still has to download is asked for and comes without `text`, and so does one that
+  /// can't be read now: nobody may take it for missing. After a reinstall there can be two versions of one; both come.
+  func readDevices(session: String) throws -> [[String: String]] {
+    let folder = try devices(session)
+    let known = discovery.snapshot(session: session).items.keys.filter { $0.deletingLastPathComponent().lastPathComponent == "devices" }
+    let listed = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+    var ids = Set<String>()
+    for url in known + listed {
+      let id = (url.lastPathComponent as NSString).deletingPathExtension
+      if let name = try? ICloudPolicy.deviceFile(id), name == url.lastPathComponent { ids.insert(id) }
+    }
+    return try ids.sorted().prefix(100).flatMap { id -> [[String: String]] in
+      let source = folder.appendingPathComponent(try ICloudPolicy.deviceFile(id))
+      do {
+        guard let data = try readReady(session: session, root: folder, source: source, read: ICloudPolicy.readText) else { return [["id": id]] }
+        return [["id": id, "text": String(decoding: data, as: UTF8.self)]]
+      } catch ICloudError.cancelled { throw ICloudError.cancelled }
+      catch ICloudError.account { throw ICloudError.account }
+      catch ICloudError.conflict { return versions(of: source, id: id) }
+      // One unreadable note must not stop the library from syncing. A failed download is tried again.
+      catch {
+        try gate.withActive(session) { try? files.startDownloadingUbiquitousItem(at: source) }
+        return [["id": id]]
+      }
+    }
+  }
+
+  private func versions(of source: URL, id: String) -> [[String: String]] {
+    let others = (NSFileVersion.unresolvedConflictVersionsOfItem(at: source) ?? []).map(\.url)
+    let texts = ([source] + others).compactMap { try? ICloudPolicy.readText($0) }
+    guard texts.count == others.count + 1 else { return [["id": id]] }
+    readVersions.formUnion(others)
+    return texts.map { ["id": id, "text": String(decoding: $0, as: UTF8.self)] }
+  }
+
+  func writeDevice(session: String, id: String, text: String) throws {
+    let folder = try devices(session)
+    let destination = folder.appendingPathComponent(try ICloudPolicy.deviceFile(id))
+    let data = Data(text.utf8)
+    guard data.count <= ICloudPolicy.textLimit else { throw ICloudError.size }
+    try coordinateWrite(destination) { target in
+      try self.gate.withActive(session) {
+        try self.files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try ICloudPolicy.safe(target, within: folder)
+        try data.write(to: target, options: .atomic)
+        // What the versions that were read said is in this one.
+        for version in NSFileVersion.unresolvedConflictVersionsOfItem(at: target) ?? [] where self.readVersions.contains(version.url) {
+          version.isResolved = true
+          try? version.remove()
+        }
+      }
+    }
+  }
+
   /// Both copies are downloaded, conflict-free and equal: audio by checksum, text byte for byte.
   private func identical(_ a: URL, _ b: URL, sha256: String, session: String) throws -> Bool {
     for url in [a, b] {
@@ -371,6 +462,16 @@ final class ICloudDocuments {
     if coordinationError != nil { throw ICloudError.file }
     guard let result else { throw ICloudError.file }
     return try result.get()
+  }
+
+  private func coordinateDelete(_ url: URL, whole: Bool, action: (URL) throws -> Void) throws {
+    var failure: Error?
+    var coordinationError: NSError?
+    NSFileCoordinator().coordinate(writingItemAt: url, options: whole ? .forDeleting : [], error: &coordinationError) { target in
+      do { try action(target) } catch { failure = error }
+    }
+    if let failure { throw failure }
+    if coordinationError != nil { throw ICloudError.file }
   }
 
   private func coordinateWrite(_ url: URL, action: (URL) throws -> Void) throws {

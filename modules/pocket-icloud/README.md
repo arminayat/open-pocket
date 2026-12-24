@@ -4,7 +4,9 @@ An iOS Expo module for opt-in, account-bound iCloud Drive recording folders. The
 
 The wrapper synchronously reserves an account-bound session before resolving the container off the main thread. `close()` immediately revokes that session; every coordinated publication checks it again. Account-change notifications revoke it and emit `change`. Long audio copying and hashing use 64 KiB chunks, while final publication uses an exclusive atomic rename. API keys and account credentials never enter cloud files.
 
-Documents contain one folder per recording, ending in its audio SHA-256. Supported files are `audio.mp3`, `recording.json`, immutable `transcript-<sha>.json` / `.txt` and `summary-<sha>.json` / `.md`. Text is limited to 8 MB and audio to 2 GB. Existing differing bytes and unresolved iCloud versions are preserved and reported as conflicts. No remote deletion or automatic conflict resolution exists.
+[The library in iCloud Drive](../../docs/library-format.md) describes the folders and files. This module enforces their names, sizes and checksums (`ios/Shared/ICloudPolicy.swift`, which the Mac app uses too) and knows nothing about what is in the documents. Differing bytes and unresolved iCloud versions are kept and reported as conflicts.
+
+Deleting only happens for a recording the person deleted: `removeRecording` deletes that recording's own files, after checking its `recording.json`, and `removeText` deletes one replaced transcript. Whatever else lies in the folder stays. `readDevices` and `writeDevice` handle the notes devices leave each other in `devices/`, next to `Documents`. A note that is still in iCloud comes without its text, so nobody takes it for missing and overwrites it.
 
 `NSMetadataQuery` discovers cloud-only documents. Scans distinguish downloaded bytes, pending uploads, uploaded files, and conflicts; saving to the local ubiquitous container does not mean Apple has uploaded it. Reads request missing downloads and return `null` while pending. Imports verify exact size and SHA-256 before publishing `Documents/recordings/icloud_<sha>.mp3`. Disabling app sync cannot recall files already handed to Apple's sync system.
 
@@ -27,7 +29,7 @@ for path in sorted(frameworks):
     command += ['-F', path]
 command += ['-I', 'ios/Pods/Headers/Public', '-Xcc',
             '-Wno-non-modular-include-in-framework-module']
-command += sorted(glob.glob('modules/pocket-icloud/ios/*.swift'))
+command += sorted(glob.glob('modules/pocket-icloud/ios/**/*.swift', recursive=True))
 subprocess.run(command, check=True, timeout=60)
 PY
 ```

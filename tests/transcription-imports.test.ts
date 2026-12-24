@@ -27,6 +27,7 @@ function fixture(initial?: TranscriptEntry, credentialsFail = false, entriesFail
   let writes = 0;
   const client = createTranscriptionController({
     loadCredentials: async () => { if (credentialsFail) throw new Error('Keychain locked'); return { selectedProvider: 'openai', keys: {} }; },
+    loadCorrections: async () => [], saveCorrections: async () => {},
     listModels: async () => [],
     saveCredentials: async () => { throw new Error('Unexpected credential mutation'); },
     loadEntries: async () => { if (entriesFail) throw new Error('Unreadable'); return structuredClone(stored); },

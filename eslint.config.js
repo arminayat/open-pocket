@@ -6,7 +6,7 @@ const reactNativePlugin = require('eslint-plugin-react-native');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['dist/*', '.expo/*'],
+    ignores: ['dist/*', '.expo/*', 'mac/build/*'],
   },
   {
     plugins: {
@@ -15,5 +15,10 @@ module.exports = defineConfig([
     rules: {
       'react/no-unescaped-entities': 'off',
     },
+  },
+  {
+    // Runs in the Node that comes with the Claude app.
+    files: ['mac/Resources/*.js'],
+    languageOptions: { globals: { Buffer: 'readonly', __dirname: 'readonly' } },
   },
 ]);

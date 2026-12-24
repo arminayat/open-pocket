@@ -33,6 +33,8 @@ export function createICloudController(deps: Dependencies) {
   let preferenceWrites = 0;
   let preferenceIntent = 0;
   let busy = false;
+  /** Something changed on this device during a run; another run follows at once. */
+  let again = false;
   let foreground = true;
   let epoch = 0;
   let session: string | null = null;
@@ -48,9 +50,11 @@ export function createICloudController(deps: Dependencies) {
   const notify = () => { for (const listener of listeners) listener(); };
   const revoke = () => { epoch += 1; session = null; deps.close(); };
 
-  async function sync(): Promise<void> {
+  async function sync(changed = false): Promise<void> {
+    if (busy && changed) again = true;
     if (loading || saving || busy || !enabled || !foreground || unsavedOptOut) return;
     busy = true;
+    again = false;
     error = null;
     stage = 'Checking iCloud availability';
     const generation = epoch;
@@ -95,6 +99,7 @@ export function createICloudController(deps: Dependencies) {
         error = 'iCloud sync could not finish. Check iCloud Drive and available storage, then try again.';
       }
     } finally { busy = false; stage = null; notify(); }
+    if (again && !error) await sync();
   }
 
   return {

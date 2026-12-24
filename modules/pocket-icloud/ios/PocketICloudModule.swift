@@ -44,6 +44,21 @@ public final class PocketICloudModule: Module {
     AsyncFunction("moveFolder") { (session: String, from: String, to: String, sha256: String, promise: Promise) in
       self.perform(promise) { try self.documents.moveFolder(session: session, from: from, to: to, sha256: sha256); return NSNull() }
     }
+    AsyncFunction("removeRecording") { (session: String, folder: String, sha256: String, keepText: Bool, promise: Promise) in
+      self.perform(promise) {
+        try self.documents.removeRecording(session: session, folder: folder, sha256: sha256, keepText: keepText)
+        return NSNull()
+      }
+    }
+    AsyncFunction("removeText") { (session: String, path: String, promise: Promise) in
+      self.perform(promise) { try self.documents.removeText(session: session, path: path); return NSNull() }
+    }
+    AsyncFunction("readDevices") { (session: String, promise: Promise) in
+      self.perform(promise) { try self.documents.readDevices(session: session) }
+    }
+    AsyncFunction("writeDevice") { (session: String, id: String, text: String, promise: Promise) in
+      self.perform(promise) { try self.documents.writeDevice(session: session, id: id, text: text); return NSNull() }
+    }
     // The recorder key in iCloud Keychain, independent of the iCloud Drive sync switch.
     AsyncFunction("loadSyncedKey") { (promise: Promise) in
       self.queue.async { promise.resolve(SyncedKey.load() as Any? ?? NSNull()) }

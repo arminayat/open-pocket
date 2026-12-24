@@ -7,7 +7,7 @@ import { LearnMore } from '@/components/learn-more';
 import { SheetLead, SheetPoint } from '@/components/sheet';
 import { AppText } from '@/components/screen';
 
-export function ChatGPTConnection({ optional = false }: { optional?: boolean }) {
+export function ChatGPTConnection() {
   const chatgpt = useChatGPT();
   const pocket = usePocket();
   const [linkError, setLinkError] = useState<string | null>(null);
@@ -27,7 +27,7 @@ export function ChatGPTConnection({ optional = false }: { optional?: boolean }) 
     <Card>
       <Card.Body className="gap-3">
         <View className="flex-row items-center justify-between gap-3">
-          <Card.Title className="flex-1">{optional ? 'ChatGPT (optional)' : 'ChatGPT'}</Card.Title>
+          <Card.Title className="flex-1">ChatGPT</Card.Title>
           <LearnMore title="ChatGPT">
             <SheetLead>Titles and summaries from your ChatGPT plan, no API key needed.</SheetLead>
             <View className="gap-3 pt-1">

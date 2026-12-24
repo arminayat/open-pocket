@@ -7,7 +7,8 @@ import { discoverAiModels, summarizeTranscript } from '@/lib/ai/generate';
 import { authorizeOpenRouter } from '@/lib/ai/openrouter-auth';
 import { diagnostics, safeErrorMessage } from '@/lib/diagnostics';
 import { AiError } from '@/lib/ai/request';
-import { loadAiSettings, loadSummaries, saveAiSettings, saveSummaries } from '@/storage/ai';
+import { recordingKey } from '@/lib/transcription/state';
+import { loadAiSettings, loadStyles, loadSummaries, saveAiSettings, saveStyles, saveSummaries } from '@/storage/ai';
 import { useChatGPT } from './chatgpt-context';
 import { usePocket } from './pocket-context';
 import { useTranscription } from './transcription-context';
@@ -19,7 +20,8 @@ function createController(planToken: () => Promise<string | null>) {
     loadSettings: loadAiSettings, saveSettings: saveAiSettings,
     loadEntries: loadSummaries, saveEntries: saveSummaries,
     planToken, authorizeOpenRouter,
-    summarize: (credential, model, transcript, signal) => summarizeTranscript(credential, model, transcript, fetcher, signal),
+    loadStyles, saveStyles,
+    summarize: (credential, model, transcript, request, signal) => summarizeTranscript(credential, model, transcript, request, fetcher, signal),
     listModels: (credential, signal) => discoverAiModels(credential, fetcher, signal),
     registerSecret: secret => diagnostics.registerSecret(secret),
     onError: (context, cause) => diagnostics.log('ai', `${context}: ${cause instanceof AiError && cause.detail
@@ -27,13 +29,15 @@ function createController(planToken: () => Promise<string | null>) {
   });
 }
 type Controller = ReturnType<typeof createController>;
-type State = ReturnType<Controller['snapshot']> & Pick<Controller, 'selectProvider' | 'saveKey' | 'removeKey'
-  | 'connectOpenRouter' | 'selectModel' | 'refreshModels' | 'setAutoSummarize' | 'generate' | 'cancel' | 'clearError' | 'mergeSummary'>;
+type State = ReturnType<Controller['snapshot']> & Omit<Controller, 'subscribe' | 'snapshot' | 'load' | 'resumeAuto' | 'autoSummarize' | 'awaits'> & {
+  /** Whether a recording's summary is still going to be written without anyone asking. */
+  awaitsSummary(key: string): boolean;
+};
 const AiContext = createContext<State | null>(null);
 
 export function AiProvider({ children }: { children: React.ReactNode }) {
   const { planToken } = useChatGPT();
-  const { library } = usePocket();
+  const { library, forgotten, lacksSummary } = usePocket();
   const transcription = useTranscription();
   const [client] = useState(() => createController(planToken));
   const [state, setState] = useState(() => client.snapshot());
@@ -47,18 +51,18 @@ export function AiProvider({ children }: { children: React.ReactNode }) {
     });
     return () => { unsubscribe(); subscription.remove(); client.cancel(); };
   }, [client]);
-  const candidates = useMemo(() => state.autoSummarize ? unsummarized(library, transcription.entries, state.entries) : [],
-    [state.autoSummarize, library, transcription.entries, state.entries]);
+  useEffect(() => { if (!state.loading && !state.saving) void client.forget(forgotten); }, [client, forgotten, state.loading, state.saving]);
+  const candidates = useMemo(() => state.autoSummarize
+    ? unsummarized(library, transcription.entries, state.entries, state.autoImports ? lacksSummary : () => false) : [],
+    [state.autoSummarize, state.autoImports, library, transcription.entries, state.entries, lacksSummary]);
   // Settle briefly after transcripts change before sending anything.
   useEffect(() => {
     if (!candidates.length || state.autoPaused || state.active || state.loading) return;
     const timer = setTimeout(() => void client.autoSummarize(candidates), 3000);
     return () => clearTimeout(timer);
   }, [client, candidates, state.autoPaused, state.active, state.loading]);
-  return <AiContext.Provider value={{ ...state, selectProvider: client.selectProvider, saveKey: client.saveKey,
-    removeKey: client.removeKey, connectOpenRouter: client.connectOpenRouter, selectModel: client.selectModel,
-    refreshModels: client.refreshModels, setAutoSummarize: client.setAutoSummarize, generate: client.generate,
-    cancel: client.cancel, clearError: client.clearError, mergeSummary: client.mergeSummary }}>
+  const awaitsSummary = (key: string) => client.awaits(key) && candidates.some(item => recordingKey(item.recording) === key);
+  return <AiContext.Provider value={{ ...client, ...state, awaitsSummary }}>
     {children}
   </AiContext.Provider>;
 }

@@ -23,6 +23,7 @@ function fixture(loadEntries: () => Promise<Record<string, TranscriptEntry>>) {
   let work: (options: TranscribeOptions) => Promise<TranscriptionResult> = async () => ({ text: 'Transcript', model: 'test' });
   const client = createTranscriptionController({
     loadCredentials: async () => structuredClone(credentials),
+    loadCorrections: async () => [], saveCorrections: async () => {},
     listModels: async () => [],
     saveCredentials: async value => { credentials = structuredClone(value); },
     loadEntries, saveEntries: async value => { persisted = structuredClone(value); },
@@ -62,6 +63,7 @@ test('a missing AssemblyAI job allows a confirmed fresh request using the newly 
   const f = fixture(async () => ({ [key]: initial }));
   const requests: string[] = [];
   f.setWork(options => transcribe(options, {
+    read: async () => new Uint8Array([1, 2, 3]),
     fetch: async (input, init) => {
       requests.push(`${init?.method} ${input}`);
       return new Response('{"error":"private synthetic provider detail"}', { status: 404 });

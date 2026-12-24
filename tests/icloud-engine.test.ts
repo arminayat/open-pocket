@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
-  archivePath, compareArtifacts, compareTranscriptArtifacts, folderName, legacyFolder, manifestForRecording, validFolderName, validFolderPath, parseArtifact, parseManifest,
+  archivePath, compareArtifacts, folderName, legacyFolder, manifestForRecording, validFolderName, validFolderPath, parseArtifact, parseManifest,
 } from '../src/lib/icloud/archive';
+import { deviceNoteText, parseDeviceNote, type DeviceNote } from '../src/lib/icloud/devices';
 import { syncICloud } from '../src/lib/icloud/engine';
-import type { ICloudFile, ICloudSyncOptions, NoteArtifact, SummaryArtifact, TranscriptArtifact } from '../src/lib/icloud/types';
+import type { ICloudFile, ICloudSyncOptions, LinesArtifact, NoteArtifact, SummaryArtifact, TranscriptArtifact, Unwritten } from '../src/lib/icloud/types';
+import { mergeDeletions, type Deletions } from '../src/lib/pocket/deletions';
 import type { LocalRecording } from '../src/lib/pocket/types';
 import { recordingKey } from '../src/lib/transcription/state';
 
@@ -39,17 +41,21 @@ function harness() {
   const calls: string[] = [];
   let active = true;
   let gathering = false;
-  const mergedTranscripts: TranscriptArtifact[] = [];
+  const mergedTranscripts: (TranscriptArtifact | LinesArtifact)[] = [];
   const mergedNotes: NoteArtifact[] = [];
   const mergedNoteKeys: string[] = [];
   const mergedSummaries: SummaryArtifact[] = [];
+  /** What this device knows was deleted; notes from other devices are added like the app does. */
+  let deletions: Deletions = {};
+  const devices = new Map<string, string>();
   const options: ICloudSyncOptions = {
     session: 'synthetic-session', materials: [], audioHashes: new Map(), sha256: async (text) => hash(text),
+    adoptDevices: async notes => { deletions = mergeDeletions(deletions, Object.values(notes).flatMap(item => item.deletions)); return deletions; },
     checkActive: () => { if (!active) throw new Error('Sync stopped'); },
     transport: {
       identify: async (uri, bytes) => { calls.push('identify'); assert.equal(bytes, audio.length); return hash(audio); },
       scan: async () => ({ gathering, errors: 0, files: [...cloud.keys()].map((path) => ({
-        path, downloaded: !waiting.has(path), uploaded: true, conflict: false, ...metadata.get(path),
+        path, downloaded: !waiting.has(path), uploaded: true, conflict: false, modified: 0, ...metadata.get(path),
       })) }),
       putAudio: async (session, path, uri, bytes, sha) => {
         calls.push(`put:${path}/audio.mp3`);
@@ -88,9 +94,20 @@ function harness() {
         if (data.length !== bytes || hash(data) !== sha) throw new Error('Synthetic checksum failure');
         return 'file:///local/imported.mp3';
       },
+      removeRecording: async (session, name, sha, keepText) => {
+        calls.push(`remove:${name}${keepText ? ' (audio)' : ''}`);
+        assert.equal(JSON.parse(cloud.get(`${name}/recording.json`)!).sha256, sha);
+        for (const path of [...cloud.keys()]) {
+          if (path.startsWith(`${name}/`) && (!keepText || path.endsWith('/audio.mp3'))) cloud.delete(path);
+        }
+      },
+      removeText: async (session, path) => { calls.push(`remove-text:${path}`); assert.equal(cloud.delete(path), true); },
+      readDevices: async () => [...devices].map(([id, text]) => ({ id, text })),
+      writeDevice: async (session, id, text) => { calls.push('write-device'); devices.set(id, text); },
     },
     importRecording: async (entry, uri) => {
-      calls.push('import'); return { ...recording, ...entry, uri };
+      calls.push('import');
+      return { ...recording, ...entry, uri: uri ?? 'file:///local/gone.mp3', ...(uri === null ? { textOnly: entry.sha256 } : {}) };
     },
     mergeTranscript: async (local, artifact) => { calls.push('merge-transcript'); mergedTranscripts.push(artifact); },
     mergeSummary: async (local, artifact) => { calls.push('merge-summary'); mergedSummaries.push(artifact); },
@@ -102,7 +119,7 @@ function harness() {
     cloud.set(`${folder}/recording.json`, JSON.stringify(manifest));
     cloud.set(`${folder}/audio.mp3`, audio);
   }
-  function remoteArtifact(artifact: TranscriptArtifact | NoteArtifact | SummaryArtifact) {
+  function remoteArtifact(artifact: TranscriptArtifact | LinesArtifact | NoteArtifact | SummaryArtifact) {
     const raw = JSON.stringify(artifact);
     const path = `${folder}/${artifact.kind}-${hash(raw)}.json`;
     cloud.set(path, raw); return path;
@@ -113,7 +130,9 @@ function harness() {
       note: { ...note, recordingKey: recordingKey(recording) },
     }];
   }
-  return { cloud, calls, options, metadata, waiting, failWrites, mergedTranscripts, mergedNotes, mergedNoteKeys, mergedSummaries,
+  return { cloud, calls, options, devices, remove: (id: string, keepText = false) => {
+    deletions = mergeDeletions(deletions, [{ id, deletedAt: new Date().toISOString(), keepText }]);
+  }, metadata, waiting, failWrites, mergedTranscripts, mergedNotes, mergedNoteKeys, mergedSummaries,
     remoteRecording, remoteArtifact, localMaterial, stop: () => { active = false; }, gather: () => { gathering = true; } };
 }
 
@@ -129,6 +148,46 @@ test('publishes one folder with immutable audio, metadata and readable text; nev
     if (path.endsWith('.json')) assert.doesNotMatch(raw, /jobId|private diagnostic|recordingKey|file:\/\/\//);
   }
   assert.deepEqual(h.mergedTranscripts, [transcript]);
+});
+
+const lines: LinesArtifact = {
+  schema: 1, kind: 'lines', text: 'Hello from the recording.\nHi, Anna.', updatedAt: '2026-10-23T12:00:00.000Z', source: 'openai',
+  model: 'gpt-transcribe', marks: [0, 1500, 0, 2000, 2900, 1], speakers: ['Anna', ''],
+};
+
+test('times and speakers travel in their own document; older app versions still get the plain one', async () => {
+  const h = harness();
+  const { kind: _kind, schema: _schema, source, ...rest } = lines;
+  h.options.materials = [{ recording, transcript: { ...rest, provider: source, recordingKey: recordingKey(recording), status: 'complete' } }];
+  await syncICloud(h.options);
+  const plain = { schema: 1, kind: 'transcript', text: lines.text, updatedAt: lines.updatedAt, provider: 'openai', model: lines.model };
+  assert.deepEqual([...h.cloud.keys()].map(path => path.slice(folder.length + 1)).sort(), ['audio.mp3', `lines-${hash(JSON.stringify(lines))}.json`,
+    `lines-${hash(JSON.stringify(lines))}.txt`, 'recording.json', `transcript-${hash(JSON.stringify(plain))}.json`].sort());
+  assert.equal(h.cloud.get(`${folder}/lines-${hash(JSON.stringify(lines))}.txt`),
+    '[0:00] Anna: Hello from the recording.\n[0:02] Speaker 2: Hi, Anna.');
+  // Of the same version, the one with times is read.
+  assert.deepEqual(h.mergedTranscripts, [lines]);
+});
+
+test('the newest transcript wins whichever way it is stored, and text from other apps is accepted', async () => {
+  const h = harness(); h.remoteRecording();
+  h.remoteArtifact(lines);
+  h.remoteArtifact({ ...transcript, updatedAt: '2026-10-23T12:00:01.000Z' });
+  await syncICloud(h.options);
+  assert.equal(h.mergedTranscripts.at(-1)?.kind, 'transcript');
+  const hex: LinesArtifact = { ...lines, source: 'hex', model: 'Parakeet', marks: [], speakers: [], updatedAt: '2026-10-23T12:00:02.000Z' };
+  h.remoteArtifact(hex);
+  await syncICloud(h.options);
+  assert.deepEqual(h.mergedTranscripts.at(-1), hex);
+});
+
+test('lines that do not fit their text lose their times, not their words, and new fields are ignored', () => {
+  const parse = (value: object) => { const raw = JSON.stringify(value); return parseArtifact(raw, `lines-${hash(raw)}.json`, hash(raw)); };
+  assert.deepEqual(parse({ ...lines, marks: [0, 1500, 0] }), { ...lines, marks: [], speakers: [] });
+  assert.deepEqual(parse({ ...lines, marks: [0, 1500, 0, 2000, 2900, 7] }), { ...lines, marks: [], speakers: [] });
+  assert.deepEqual(parse({ ...lines, later: 'field' }), lines);
+  assert.throws(() => parse({ ...lines, source: 'unknown' }));
+  assert.throws(() => parse({ ...lines, model: '' }));
 });
 
 test('repeat reconciliation deduplicates files and cached audio hashes, retaining local audio', async () => {
@@ -283,7 +342,7 @@ test('strict archive validation rejects paths, invalid dates, wrong hashes, extr
 
 test('equal-time transcript ties converge regardless of cloud listing order', async () => {
   const second = { ...transcript, text: 'Zebra wins the canonical tie' };
-  assert.ok(compareTranscriptArtifacts(transcript, second) < 0);
+  assert.ok(compareArtifacts(transcript, second) < 0);
   for (const artifacts of [[transcript, second], [second, transcript]]) {
     const h = harness(); h.remoteRecording(); artifacts.forEach(h.remoteArtifact);
     await syncICloud(h.options); assert.deepEqual(h.mergedTranscripts, [second]);
@@ -438,6 +497,25 @@ test('duplicate folders of one recording merge, and another recording in the sam
   assert.equal(other.cloud.get(`${folder}/audio.mp3`), otherAudio);
 });
 
+test('a folder iCloud numbered itself still counts as named by the app: it gets the title, and twins merge', async () => {
+  const numbered = `${folder} 2`;
+  const h = harness();
+  h.cloud.set(`${numbered}/recording.json`, JSON.stringify(manifest)); h.cloud.set(`${numbered}/audio.mp3`, audio);
+  h.options.materials = [{ recording, summary: localSummary('Budget review') }];
+  await syncICloud(h.options);
+  assert.ok(h.calls.includes(`move:${numbered}->${folder} – Budget review`));
+  assert.equal(folderFiles(h, numbered), 0);
+
+  const twins = harness();
+  for (const name of [folder, numbered]) {
+    twins.cloud.set(`${name}/recording.json`, JSON.stringify(manifest)); twins.cloud.set(`${name}/audio.mp3`, audio);
+  }
+  twins.options.materials = [{ recording }];
+  await syncICloud(twins.options);
+  assert.deepEqual([folderFiles(twins, folder) > 0, folderFiles(twins, numbered)], [true, 0]);
+  assert.equal(twins.cloud.get(`${folder}/audio.mp3`), audio);
+});
+
 test('folder names refuse path characters and stay within the length limit', () => {
   for (const name of ['', '.hidden', 'a/b', 'a:b', 'tab\tname', ' padded', 'x'.repeat(201)]) assert.equal(validFolderName(name), false);
   assert.equal(validFolderName('12.00 – Ünïcödé 会议'), true);
@@ -457,4 +535,203 @@ test('flat folders move into their date folder and keep the title they have', as
   assert.ok(h.calls.includes(`move:${flat}->2026-10-23/12.00 – Earlier title`));
   assert.equal(h.cloud.get('2026-10-23/12.00 – Earlier title/audio.mp3'), audio);
   assert.equal(folderFiles(h, flat), 0);
+});
+
+const OTHER = '00000000-0000-4000-8000-00000000000a';
+const OWN = '00000000-0000-4000-8000-00000000000b';
+const deviceNote = (extra: Partial<DeviceNote> = {}): DeviceNote => ({ name: 'Mac', transcribes: false, summarizes: false, fetches: false, usesPocket: false,
+  dictations: [], deletions: [], corrections: [], updatedAt: '2026-12-20T12:00:00.000Z', ...extra });
+
+test('a recording deleted on another device leaves iCloud and is neither sent back nor imported', async () => {
+  const h = harness(); h.localMaterial();
+  h.remoteRecording(); h.remoteArtifact(transcript); h.remoteArtifact(note);
+  h.cloud.set('2026-10-23/other/recording.json', JSON.stringify({ ...manifest, sha256: 'b'.repeat(64) }));
+  h.devices.set(OTHER, deviceNoteText(deviceNote({ deletions: [{ id: recording.id, deletedAt: '2026-12-20T12:00:00.000Z', keepText: false }] })));
+  const result = await syncICloud(h.options);
+  assert.equal(result.errors, 0);
+  // Every folder with a recording of that name goes: the same recording can be stored twice.
+  assert.deepEqual([...h.cloud.keys()], []);
+  assert.equal(h.calls.some(call => /^(put|import|merge|download)/.test(call)), false);
+});
+
+test('deleting only the audio keeps the text in iCloud, and a new device imports the text alone', async () => {
+  const h = harness();
+  h.remoteRecording(); const path = h.remoteArtifact(transcript);
+  h.remove(recording.id, true);
+  const result = await syncICloud(h.options);
+  assert.equal(result.errors, 0);
+  assert.deepEqual([...h.cloud.keys()].sort(), [`${folder}/recording.json`, path].sort());
+  assert.equal(h.calls.includes('import'), true);
+  assert.deepEqual(h.mergedTranscripts, [transcript]);
+  assert.equal(result.pending, 0);
+  // A device that still has the audio doesn't upload it again; one that has only the text left publishes its text.
+  h.localMaterial();
+  await syncICloud(h.options);
+  assert.equal(h.cloud.has(`${folder}/audio.mp3`), false);
+  h.options.materials = [{ ...h.options.materials[0], recording: { ...recording, textOnly: hash(audio) } }];
+  const before = h.calls.length;
+  assert.equal((await syncICloud(h.options)).errors, 0);
+  assert.equal(h.cloud.has(`${folder}/audio.mp3`), false);
+  assert.equal([...h.cloud.keys()].some(name => name.includes('/note-')), true);
+  assert.equal(h.calls.slice(before).includes('identify'), false);
+});
+
+test('a failed deletion leaves the folder alone and is tried again', async () => {
+  const h = harness(); h.localMaterial(); h.remoteRecording(); h.remove(recording.id);
+  const { removeRecording } = h.options.transport;
+  h.options.transport.removeRecording = async () => { throw new Error('Synthetic refusal'); };
+  assert.equal((await syncICloud(h.options)).errors, 1);
+  assert.equal(h.cloud.size, 2);
+  assert.equal(h.calls.some(call => /^(put|import)/.test(call)), false);
+  h.options.transport.removeRecording = removeRecording;
+  assert.equal((await syncICloud(h.options)).errors, 0);
+  assert.equal(h.cloud.size, 0);
+});
+
+test('a device writes its own note only when something changed, and an unreadable note of another is skipped', async () => {
+  const h = harness();
+  h.devices.set(OTHER, '{"schema":2}'); h.devices.set('not-a-device', deviceNoteText(deviceNote()));
+  let own = deviceNote({ name: 'iPhone' });
+  const seen: string[][] = [];
+  const { adoptDevices } = h.options;
+  h.options.adoptDevices = (notes, unread) => { seen.push(Object.keys(notes)); return adoptDevices(notes, unread); };
+  h.options.device = { id: OWN, note: () => own };
+  const writes = () => h.calls.filter(call => call === 'write-device').length;
+  await syncICloud(h.options);
+  assert.equal(writes(), 1);
+  own = { ...own, updatedAt: '2026-12-20T13:00:00.000Z' };
+  await syncICloud(h.options);
+  assert.equal(writes(), 1);
+  own = { ...own, corrections: [{ wrong: 'Katrin', right: 'Kathrin', updatedAt: '2026-12-20T13:00:00.000Z' }] };
+  await syncICloud(h.options);
+  assert.equal(writes(), 2);
+  assert.deepEqual(parseDeviceNote(h.devices.get(OWN)!), own);
+  // After a reinstall the app learns from its own note what it had deleted.
+  assert.deepEqual(seen, [[], [OWN], [OWN]]);
+});
+
+test('a device note that is still in iCloud is waited for, never replaced, and nobody transcribes meanwhile', async () => {
+  const h = harness(); h.remoteRecording();
+  h.options.materials = [{ recording: { ...recording, transport: 'icloud' } }];
+  const stored = deviceNoteText(deviceNote({ deletions: [{ id: '2026-10-22/20261022120000', deletedAt: '2026-12-20T12:00:00.000Z', keepText: false }] }));
+  h.devices.set(OWN, stored);
+  let unread = [OWN];
+  h.options.transport.readDevices = async () => [...h.devices].map(([id, text]) => unread.includes(id) ? { id } : { id, text });
+  const adopted: string[][] = [];
+  const { adoptDevices } = h.options;
+  h.options.adoptDevices = (notes, missing) => { adopted.push(missing); return adoptDevices(notes, missing); };
+  let reports = 0;
+  h.options.onUnwritten = () => { reports += 1; };
+  h.options.device = { id: OWN, note: () => deviceNote() };
+  // A fresh install: the app remembers nothing, its note in iCloud does.
+  assert.equal((await syncICloud(h.options)).pending, 1);
+  assert.equal(h.devices.get(OWN), stored);
+  assert.deepEqual([adopted, reports], [[[OWN]], 0]);
+  unread = [];
+  await syncICloud(h.options);
+  assert.equal(reports, 1);
+  // Another device's note doesn't keep this one from telling what it does.
+  h.devices.set(OTHER, deviceNoteText(deviceNote())); unread = [OTHER];
+  h.options.device = { id: OWN, note: () => deviceNote({ name: 'New name' }) };
+  await syncICloud(h.options);
+  assert.equal(parseDeviceNote(h.devices.get(OWN)!)?.name, 'New name');
+  assert.equal(reports, 1);
+});
+
+test('two versions of this device’s note, made by a reinstall, become one that knows everything both knew', async () => {
+  const h = harness();
+  const deletion = (id: string) => ({ id, deletedAt: new Date(Date.now() - 86_400_000).toISOString(), keepText: false });
+  const before = deviceNote({ name: 'iPhone', transcribes: true, updatedAt: '2026-12-20T12:00:00.000Z', dictations: ['2026-12-01/20261201080000'],
+    deletions: [deletion('2026-10-22/20261022120000')], corrections: [{ wrong: 'Katrin', right: 'Kathrin', updatedAt: '2026-12-19T12:00:00.000Z' }] });
+  const fresh = deviceNote({ name: 'iPhone', updatedAt: '2026-12-21T12:00:00.000Z', deletions: [deletion('2026-10-23/20261023120000')] });
+  let versions = [fresh, before];
+  h.options.transport.readDevices = async () => versions.map(version => ({ id: OWN, text: deviceNoteText(version) }));
+  h.options.transport.writeDevice = async (_session, _id, text) => { h.calls.push('write-device'); versions = [parseDeviceNote(text)!]; };
+  let learned: DeviceNote | undefined;
+  const { adoptDevices } = h.options;
+  h.options.adoptDevices = (notes, unread) => { learned = notes[OWN]; return adoptDevices(notes, unread); };
+  h.options.device = { id: OWN, note: () => learned ?? deviceNote() };
+  await syncICloud(h.options);
+  assert.deepEqual([learned?.updatedAt, learned?.transcribes, learned?.dictations.length], [fresh.updatedAt, false, 1]);
+  assert.deepEqual(learned?.deletions.map(item => item.id).sort(), ['2026-10-22/20261022120000', '2026-10-23/20261023120000']);
+  assert.deepEqual(learned?.corrections, before.corrections);
+  // Written although it says nothing new, so that only one version is left; and then never again.
+  assert.deepEqual([versions, h.calls.filter(call => call === 'write-device').length], [[learned], 1]);
+  await syncICloud(h.options);
+  assert.equal(h.calls.filter(call => call === 'write-device').length, 1);
+});
+
+test('a transcript is removed a day after it was replaced, once the newer one is uploaded', async () => {
+  const hours = (count: number) => new Date(Date.now() - count * 3_600_000).toISOString();
+  const lines = (text: string, updatedAt: string): LinesArtifact => ({ schema: 1, kind: 'lines', text, updatedAt, source: 'openai', model: 'm', marks: [], speakers: [] });
+  const h = harness(); h.remoteRecording();
+  const old = h.remoteArtifact(transcript);
+  h.cloud.set(old.replace('.json', '.txt'), transcript.text);
+  const newest = h.remoteArtifact(lines('Edited.', hours(25)));
+  const olderNote = h.remoteArtifact(note);
+  h.remoteArtifact({ ...note, text: 'Later note', updatedAt: '2026-10-24T12:00:00.000Z' });
+  h.metadata.set(newest, { uploaded: false });
+  await syncICloud(h.options);
+  assert.equal(h.cloud.has(old), true);
+  h.metadata.delete(newest);
+  await syncICloud(h.options);
+  assert.equal(h.cloud.has(old), false);
+  assert.equal(h.cloud.has(old.replace('.json', '.txt')), false);
+  assert.equal(h.cloud.has(olderNote), true);
+  assert.equal(h.mergedTranscripts.at(-1)?.text, 'Edited.');
+  // However old the replaced one is, it stays a day after it was replaced.
+  h.remoteArtifact(lines('Edited last.', hours(1)));
+  h.options.settled = new Set();
+  await syncICloud(h.options);
+  assert.equal(h.cloud.has(newest), true);
+  assert.equal(h.mergedTranscripts.at(-1)?.text, 'Edited last.');
+  // What is known to be older isn't read again.
+  const reads = h.calls.length;
+  await syncICloud(h.options);
+  assert.equal(h.calls.slice(reads).includes(`read:${newest}`), false);
+});
+
+test('a first transcript carries the start of its recording, so what it replaces is kept from when both were there', async () => {
+  const hours = (count: number) => Date.now() - count * 3_600_000;
+  const kept = async (files: { newest: Partial<ICloudFile>; old?: Partial<ICloudFile> }) => {
+    const h = harness(); h.remoteRecording();
+    const old = h.remoteArtifact(transcript);
+    const newest = h.remoteArtifact({ ...transcript, text: 'Asked for.', updatedAt: new Date(Date.parse(transcript.updatedAt) + 1000).toISOString() });
+    h.metadata.set(newest, files.newest);
+    if (files.old) h.metadata.set(old, files.old);
+    await syncICloud(h.options);
+    assert.equal(h.mergedTranscripts.at(-1)?.text, 'Asked for.');
+    assert.equal(h.cloud.has(newest), true);
+    return h.cloud.has(old);
+  };
+  assert.equal(await kept({ newest: { modified: hours(23) } }), true, 'the newer one came 23 hours ago');
+  assert.equal(await kept({ newest: { modified: hours(25) } }), false);
+  assert.equal(await kept({ newest: { modified: hours(25) }, old: { modified: hours(23) } }), true, 'the older one did');
+  assert.equal(await kept({ newest: { modified: undefined } }), true, 'nobody knows when');
+});
+
+test('a recording from iCloud counts as untranscribed only when no document of any device says otherwise', async () => {
+  const imported: LocalRecording = { ...recording, transport: 'icloud' };
+  const key = recordingKey(imported);
+  const unwritten = async (prepare: (h: ReturnType<typeof harness>) => void, local = imported) => {
+    const h = harness(); h.remoteRecording();
+    h.options.materials = [{ recording: local }];
+    let found: Unwritten | undefined;
+    h.options.onUnwritten = value => { found = value; };
+    prepare(h);
+    await syncICloud(h.options);
+    return found;
+  };
+  assert.deepEqual(await unwritten(() => {}), { transcripts: [key], summaries: [key] });
+  assert.deepEqual(await unwritten(h => { h.remoteArtifact(note); }), { transcripts: [key], summaries: [key] });
+  // Known by name, still on its way.
+  assert.deepEqual(await unwritten(h => { h.waiting.add(h.remoteArtifact(transcript)); }), { transcripts: [], summaries: [key] });
+  assert.deepEqual(await unwritten(h => { h.metadata.set(h.remoteArtifact(summary), { conflict: true }); }), { transcripts: [key], summaries: [] });
+  // Its text may follow in a moment.
+  assert.deepEqual(await unwritten(() => {}, { ...imported, downloadedAt: new Date().toISOString() }), { transcripts: [], summaries: [] });
+  // What this iPhone fetched itself is its own business.
+  assert.deepEqual(await unwritten(() => {}, recording), { transcripts: [], summaries: [] });
+  // Nothing is known for sure while iCloud is still listing, or couldn't list everything.
+  assert.equal(await unwritten(h => { h.gather(); }), undefined);
+  assert.equal(await unwritten(h => { const { scan } = h.options.transport; h.options.transport.scan = async session => ({ ...await scan(session), errors: 1 }); }), undefined);
 });

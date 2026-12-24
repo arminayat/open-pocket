@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
+import Constants from 'expo-constants';
 import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto';
 import { getICloudStatus, requireICloudNative } from '../../modules/pocket-icloud';
 import { usePocket } from './pocket-context';
@@ -9,6 +10,7 @@ import { useNotes } from './notes-context';
 import { createICloudController } from '@/lib/icloud/controller';
 import { diagnostics, safeErrorMessage } from '@/lib/diagnostics';
 import { summaryEntry } from '@/lib/icloud/archive';
+import { cleanDeviceName } from '@/lib/icloud/devices';
 import { syncICloud } from '@/lib/icloud/engine';
 import { recordingKey } from '@/lib/transcription/state';
 import { loadICloudPreference, saveICloudPreference } from '@/storage/icloud';
@@ -20,9 +22,13 @@ const ICloudContext = createContext<State | null>(null);
 type Sources = { pocket: ReturnType<typeof usePocket>; transcription: ReturnType<typeof useTranscription>; notes: ReturnType<typeof useNotes>;
   ai: ReturnType<typeof useAi> };
 
+/** Whether this iPhone brings new recordings into the library by itself. */
+const fetches = (pocket: Sources['pocket']) => Boolean(pocket.saved) && pocket.settings.autoDownload;
+
 function createController(initial: Sources) {
   let sources = initial;
   const audioHashes = new Map<string, string>();
+  const settled = new Set<string>();
   const client = createICloudController({
     loadPreference: loadICloudPreference, savePreference: saveICloudPreference,
     status: getICloudStatus,
@@ -40,9 +46,21 @@ function createController(initial: Sources) {
       }));
       const expected = new Map(materials.map(item => [recordingKey(item.recording), item]));
       return syncICloud({
-        session, materials, audioHashes, checkActive, onStage, transport: requireICloudNative(),
+        session, materials, audioHashes, settled, checkActive, onStage, transport: requireICloudNative(),
         onError: (context, cause) => diagnostics.log('icloud', `${context}: ${safeErrorMessage(cause)}`),
         sha256: text => digestStringAsync(CryptoDigestAlgorithm.SHA256, text),
+        adoptDevices: async (notes, unread) => {
+          await current.transcription.adoptCorrections(Object.values(notes).flatMap(note => note.corrections));
+          return current.pocket.adoptDevices(notes, unread);
+        },
+        // Read when it is written, so it holds what this very run has learned.
+        device: current.pocket.deviceId ? { id: current.pocket.deviceId, note: () => ({
+          name: cleanDeviceName(Constants.deviceName ?? 'iPhone'), transcribes: sources.transcription.autoTranscribe, summarizes: sources.ai.autoSummarize,
+          fetches: fetches(sources.pocket), usesPocket: false,
+          dictations: [], deletions: Object.values(sources.pocket.deletions), corrections: sources.transcription.corrections,
+          updatedAt: new Date().toISOString(),
+        }) } : undefined,
+        onUnwritten: current.pocket.reportUnwritten,
         importRecording: current.pocket.adoptCloudRecording,
         mergeTranscript: (recording, artifact) => current.transcription.mergeTranscript(
           recording, artifact, expected.get(recordingKey(recording))?.transcript ?? null),
@@ -72,11 +90,16 @@ export function ICloudProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState(() => client.snapshot());
   // Only durable source versions trigger a run. Status updates must not cause a sync loop.
   const versions = JSON.stringify([
-    pocket.library.map(recordingKey),
-    Object.values(transcription.entries).map(entry => [entry.recordingKey, entry.status, entry.updatedAt, entry.unsaved]),
+    pocket.library.map(recording => [recordingKey(recording), recording.textOnly]), Object.values(pocket.deletions).map(item => [item.id, item.keepText]),
     Object.values(notes.entries).map(entry => [entry.recordingKey, entry.revision]),
     Object.values(ai.entries).map(entry => [entry.recordingKey, entry.updatedAt]),
+    transcription.autoTranscribe, ai.autoSummarize, fetches(pocket), pocket.deviceId,
     pocket.busy === 'loading', transcription.loading, notes.loading, ai.loading,
+  ]);
+  // Someone correcting a transcript changes it line by line; wait until they pause.
+  const words = JSON.stringify([
+    Object.values(transcription.entries).map(entry => [entry.recordingKey, entry.status, entry.updatedAt, entry.unsaved]),
+    transcription.corrections.map(item => [item.wrong, item.updatedAt]),
   ]);
   useEffect(() => {
     client.setForeground(AppState.currentState === 'active');
@@ -97,9 +120,13 @@ export function ICloudProvider({ children }: { children: React.ReactNode }) {
     };
   }, [client]);
   useEffect(() => {
-    const timer = setTimeout(() => void client.sync(), 800);
+    const timer = setTimeout(() => void client.sync(true), 800);
     return () => clearTimeout(timer);
   }, [client, versions, state.enabled, state.saving]);
+  useEffect(() => {
+    const timer = setTimeout(() => void client.sync(true), 5000);
+    return () => clearTimeout(timer);
+  }, [client, words]);
   return <ICloudContext.Provider value={{ ...state, setEnabled: client.setEnabled, sync: client.sync }}>
     {children}
   </ICloudContext.Provider>;

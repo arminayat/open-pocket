@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createTranscriptionController } from '../src/lib/transcription/controller';
 import { parseTranscriptionCredentials, parseTranscripts, recordingKey } from '../src/lib/transcription/state';
 import type { TranscriptionCredentials, TranscriptEntry } from '../src/lib/transcription/state';
+import { activeCorrections, type StoredCorrection } from '../src/lib/transcription/corrections';
 import type { TranscribeOptions, TranscriptionResult } from '../src/lib/transcription/types';
 import type { LocalRecording } from '../src/lib/pocket/types';
 import { TranscriptionError } from '../src/lib/transcription/request';
@@ -20,11 +21,13 @@ function fixture() {
   let failEntries = false;
   let failLoad = false;
   let fileMissing = false;
+  let storedCorrections: StoredCorrection[] = [];
   const calls: TranscribeOptions[] = [];
   const secrets = new Set<string>();
   let work: (options: TranscribeOptions) => Promise<TranscriptionResult> = async () => ({ text: 'A test transcript.', model: 'test-model' });
   const create = () => createTranscriptionController({
     loadCredentials: async () => structuredClone(storedCredentials),
+    loadCorrections: async () => structuredClone(storedCorrections), saveCorrections: async value => { storedCorrections = structuredClone(value); },
     listModels: async () => [],
     saveCredentials: async value => { if (failCredentials) throw new Error('secret provider error'); storedCredentials = structuredClone(value); },
     loadEntries: async () => { if (failLoad) throw new Error('corrupt'); return structuredClone(storedEntries); },
@@ -33,7 +36,7 @@ function fixture() {
     registerSecret: key => { secrets.add(key); return () => { secrets.delete(key); }; },
     transcribe: async options => { calls.push(options); return work(options); },
   });
-  return { create, calls, secrets, getCredentials: () => storedCredentials, getEntries: () => storedEntries,
+  return { create, calls, secrets, getCredentials: () => storedCredentials, getEntries: () => storedEntries, getCorrections: () => storedCorrections,
     setWork: (value: typeof work) => { work = value; },
     failCredentials: (value: boolean) => { failCredentials = value; },
     failEntries: (value: boolean) => { failEntries = value; },
@@ -64,7 +67,7 @@ test('preflight key, exact-file, and provider limits stop all uploads', async ()
   await client.selectProvider('openai');
   await client.start(recording, 'groq');
   assert.match(client.snapshot().error!, /provider changed/);
-  await client.start({ ...recording, bytes: 25_000_001 });
+  await client.start({ ...recording, bytes: 500_000_001 });
   assert.match(client.snapshot().error!, /upload limit/);
   f.fileMissing(); await client.start(recording);
   assert.match(client.snapshot().error!, /missing or has changed/);
@@ -170,4 +173,136 @@ test('identity follows the exact local copy across container changes; parsers re
   assert.throws(() => parseTranscripts([{ ...entry, jobId: '../escape' }]));
   assert.throws(() => parseTranscripts([{ ...entry, provider: 'openai' }]));
   assert.throws(() => parseTranscripts([{ ...entry, status: 'complete' }]));
+});
+
+test('an edited transcript keeps its times, is always newer, and survives a restart', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  f.setWork(async () => ({ text: 'Hello there.\nHi, Katrin.', marks: [0, 900, 0, 1200, 2000, 1], speakers: ['', ''], model: 'test-model' }));
+  await client.start(recording);
+  const key = recordingKey(recording);
+  const first = client.snapshot().entries[key];
+  assert.deepEqual(first.marks, [0, 900, 0, 1200, 2000, 1]);
+  assert.equal(await client.setTranscript(recording, { text: 'Hello there.\nHi, Kathrin.', marks: first.marks, speakers: ['Mia', ''] }), true);
+  const edited = client.snapshot().entries[key];
+  assert.ok(Date.parse(edited.updatedAt) > Date.parse(first.updatedAt));
+  assert.equal(edited.provider, 'openai');
+  const restarted = f.create(); await restarted.load();
+  assert.deepEqual(restarted.snapshot().entries[key], edited);
+  // Times that don't fit the text are dropped when loading; the words stay.
+  const { marks: _marks, speakers: _speakers, ...plain } = edited;
+  assert.deepEqual(parseTranscripts([{ ...edited, marks: [1, 2, 3] }])[key], plain);
+});
+
+test('text from another app needs no API key, and a failed save keeps what was there', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  const key = recordingKey(recording);
+  assert.equal(await client.setTranscript(recording, { text: 'Pasted.' }, { source: 'other', model: 'Pasted text' }), true);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.getEntries()[key].provider, 'other');
+  f.failEntries(true);
+  assert.equal(await client.setTranscript(recording, { text: 'Lost edit.' }), false);
+  assert.equal(client.snapshot().entries[key].text, 'Pasted.');
+  assert.match(client.snapshot().error!, /Free some storage/);
+  f.failEntries(false);
+  assert.equal(await client.setTranscript(recording, { text: 'Saved edit.' }), true);
+  assert.equal(client.snapshot().error, null);
+});
+
+test('an edit made while another recording finishes loses neither', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  const other = { ...recording, id: '2026-10-24/20261024120000', uri: 'file:///container/Documents/recordings/other.mp3' };
+  let finish: (value: TranscriptionResult) => void = () => {};
+  f.setWork(() => new Promise(resolve => { finish = resolve; }));
+  const running = client.start(recording);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  await Promise.all([client.setTranscript(other, { text: 'Edited meanwhile.' }), (async () => { finish({ text: 'Finished.', model: 'm' }); await running; })()]);
+  assert.equal(f.getEntries()[recordingKey(other)].text, 'Edited meanwhile.');
+  assert.equal(f.getEntries()[recordingKey(recording)].text, 'Finished.');
+  // The recording being transcribed can't be edited at the same time.
+  f.setWork(() => new Promise(resolve => { finish = resolve; }));
+  const again = client.start(other, undefined, 'again');
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(await client.setTranscript(other, { text: 'Too early.' }), false);
+  finish({ text: 'New version.', model: 'm' });
+  await again;
+  assert.equal(f.getEntries()[recordingKey(other)].text, 'New version.');
+});
+
+test('transcribing again keeps the old transcript until the new one is there', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  await client.start(recording);
+  const key = recordingKey(recording);
+  const first = f.getEntries()[key];
+  f.setWork(async () => { throw new TranscriptionError('provider-unavailable'); });
+  await client.start(recording, 'openai', 'again');
+  assert.deepEqual(f.getEntries()[key], first);
+  assert.match(client.snapshot().error!, /unavailable/);
+  f.setWork(async () => ({ text: 'With times.', marks: [0, 500, -1], model: 'test-model' }));
+  await client.start(recording, 'openai', 'again');
+  assert.deepEqual(f.getEntries()[key].marks, [0, 500, -1]);
+  // Words never give way to nothing.
+  f.setWork(async () => ({ text: ' \n', model: 'test-model' }));
+  await client.start(recording, 'openai', 'again');
+  assert.equal(f.getEntries()[key].text, 'With times.');
+  assert.equal(client.snapshot().error, 'OpenAI found no words this time, so the transcript stays as it was.');
+});
+
+test('a word fixed everywhere changes every transcript and new ones, and corrections follow each other', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  const other = { ...recording, id: '2026-10-24/20261024120000', uri: 'file:///container/Documents/recordings/other.mp3' };
+  await client.setTranscript(recording, { text: 'Katrin met Katrin.', marks: [0, 900, -1] });
+  await client.setTranscript(other, { text: 'Nothing here about Katrineholm.' });
+  assert.equal(await client.correctEverywhere({ wrong: 'Katrin', right: 'Kathrin' }), true);
+  const { entries } = client.snapshot();
+  assert.equal(entries[recordingKey(recording)].text, 'Kathrin met Kathrin.');
+  assert.deepEqual(entries[recordingKey(recording)].marks, [0, 900, -1]);
+  assert.equal(entries[recordingKey(other)].text, 'Nothing here about Katrineholm.');
+  const third = { ...recording, id: '2026-10-25/20261025120000', uri: 'file:///container/Documents/recordings/third.mp3' };
+  f.setWork(async () => ({ text: 'Is Katrin coming?', model: 'm' }));
+  await client.start(third);
+  assert.equal(client.snapshot().entries[recordingKey(third)].text, 'Is Kathrin coming?');
+  await client.correctEverywhere({ wrong: 'Kathrin', right: 'Catrin' });
+  const active = () => activeCorrections(f.getCorrections()).sort((a, b) => a.wrong.localeCompare(b.wrong));
+  assert.deepEqual(active(), [{ wrong: 'Kathrin', right: 'Catrin' }, { wrong: 'Katrin', right: 'Catrin' }]);
+  // Changing a word back must not have it corrected again.
+  await client.correctEverywhere({ wrong: 'Catrin', right: 'Katrin' });
+  assert.deepEqual(active(), [{ wrong: 'Catrin', right: 'Katrin' }, { wrong: 'Kathrin', right: 'Katrin' }]);
+  await client.removeCorrection('Catrin');
+  assert.deepEqual(active(), [{ wrong: 'Kathrin', right: 'Katrin' }]);
+  // A removal is kept, so a device that still has the correction removes it too, and a later decision wins.
+  assert.equal(f.getCorrections().find(item => item.wrong === 'Catrin')?.right, null);
+  await client.adoptCorrections([{ wrong: 'Catrin', right: 'Katrin', updatedAt: '2026-01-01T00:00:00.000Z' }]);
+  assert.deepEqual(active(), [{ wrong: 'Kathrin', right: 'Katrin' }]);
+  await client.adoptCorrections([{ wrong: 'catrin', right: 'Cathrin', updatedAt: '2099-01-01T00:00:00.000Z' }]);
+  assert.deepEqual(active(), [{ wrong: 'catrin', right: 'Cathrin' }, { wrong: 'Kathrin', right: 'Katrin' }]);
+});
+
+test('transcripts of deleted recordings are dropped, except one that is still being transcribed', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  const other = { ...recording, id: '2026-10-24/20261024120000', uri: 'file:///container/Documents/recordings/other.mp3' };
+  await client.setTranscript(recording, { text: 'One.' });
+  await client.setTranscript(other, { text: 'Two.' });
+  await client.forget(new Set([recording.id, 'unknown']));
+  assert.deepEqual(Object.keys(f.getEntries()), [recordingKey(other)]);
+  let finish = () => {};
+  f.setWork(() => new Promise(resolve => { finish = () => resolve({ text: 'Three.', model: 'm' }); }));
+  const running = client.start(recording);
+  await new Promise(resolve => setImmediate(resolve));
+  await client.forget(new Set([recording.id]));
+  assert.equal(client.snapshot().entries[recordingKey(recording)].status, 'pending');
+  finish(); await running;
+  await client.forget(new Set([recording.id]));
+  assert.deepEqual(Object.keys(f.getEntries()), [recordingKey(other)]);
+});
+
+test('speakers follow the provider unless the person chose otherwise', async () => {
+  const f = fixture(); const client = f.create(); await client.load();
+  const recordingNumber = (day: number) => ({ ...recording, id: `2026-10-${day}/202610${day}120000`, uri: `file:///container/Documents/recordings/r${day}.mp3` });
+  await client.saveKey('elevenlabs', 'key-one'); await client.start(recordingNumber(11));
+  await client.saveKey('deepgram', 'key-two'); await client.start(recordingNumber(12));
+  await client.setSpeakers('deepgram', true); await client.start(recordingNumber(13));
+  assert.equal(client.snapshot().speakers, true);
+  await client.selectProvider('openai'); await client.start(recordingNumber(14));
+  assert.deepEqual(f.calls.map(call => call.speakers), [true, false, true, false]);
+  assert.deepEqual(f.getCredentials().speakers, { deepgram: true });
 });

@@ -1,8 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { Directory, File, Paths } from 'expo-file-system';
 import type { LocalRecording } from '@/lib/pocket/types';
+import { parseCorrectionList } from '@/lib/icloud/devices';
+import type { StoredCorrection } from '@/lib/transcription/corrections';
 import { parseTranscriptionCredentials, parseTranscripts, type TranscriptionCredentials, type TranscriptEntry } from '@/lib/transcription/state';
-import { publishSnapshot, readSnapshot, type IndexStorage } from './index-snapshots';
+import { publishSnapshot, readSnapshot } from './index-snapshots';
+import { snapshotFolder } from './snapshot-folder';
 
 const STORE_KEY = 'openpocket.transcription.v1';
 
@@ -17,25 +20,21 @@ export async function saveTranscriptionCredentials(value: TranscriptionCredentia
   });
 }
 
-function storage(): IndexStorage {
-  const folder = new Directory(Paths.document, 'transcripts');
-  folder.create({ idempotent: true, intermediates: true });
-  return {
-    list: () => folder.list().filter((item): item is File => item instanceof File).map(item => item.name),
-    read: name => new File(folder, name).text(),
-    write: (name, text) => new File(folder, name).write(text),
-    move: (from, to) => new File(folder, from).move(new File(folder, to)),
-    remove: name => { const file = new File(folder, name); if (file.exists) file.delete(); },
-  };
-}
-
 export function loadTranscripts(): Promise<Record<string, TranscriptEntry>> {
-  return readSnapshot(storage(), parseTranscripts, {});
+  return readSnapshot(snapshotFolder('transcripts'), parseTranscripts, {});
 }
 
 export async function saveTranscripts(entries: Record<string, TranscriptEntry>): Promise<void> {
   const values = Object.values(entries).map(({ unsaved: _unsaved, error: _error, ...entry }) => entry);
-  publishSnapshot(storage(), values);
+  publishSnapshot(snapshotFolder('transcripts'), values);
+}
+
+export function loadCorrections(): Promise<StoredCorrection[]> {
+  return readSnapshot(snapshotFolder('corrections'), parseCorrectionList, []);
+}
+
+export async function saveCorrections(corrections: StoredCorrection[]): Promise<void> {
+  publishSnapshot(snapshotFolder('corrections'), corrections);
 }
 
 export function checkTranscriptionRecording(recording: LocalRecording): void {

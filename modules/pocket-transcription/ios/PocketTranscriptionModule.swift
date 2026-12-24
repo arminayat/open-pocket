@@ -23,7 +23,7 @@ public final class PocketTranscriptionModule: Module {
 
     AsyncFunction("upload") {
       (id: String, url: String, headers: [String: String], parameters: [String: String]?,
-       mimeType: String, uri: String, promise: Promise) in
+       mimeType: String, uri: String, range: [Int64]?, promise: Promise) in
       self.lock.lock(); let operation = self.operations[id]; self.lock.unlock()
       guard let operation, operation.claim(),
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
@@ -31,7 +31,7 @@ public final class PocketTranscriptionModule: Module {
         return
       }
       operation.start(url: url, headers: headers, parameters: parameters, mimeType: mimeType,
-        uri: uri, documents: documents) { result in
+        uri: uri, range: range, documents: documents) { result in
         self.lock.lock(); self.operations.removeValue(forKey: id); self.lock.unlock()
         switch result {
         case .success(let response):

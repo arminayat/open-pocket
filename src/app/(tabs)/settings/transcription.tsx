@@ -4,7 +4,7 @@ import { TranscriptionSettings } from '@/components/transcription-settings';
 
 export default function TranscriptionScreen() {
   return (
-    <Screen subtitle="Choose a provider and add your own API key. API usage is billed separately from ChatGPT.">
+    <Screen subtitle="Open Pocket gives recordings to the app you choose and gets the text back.">
       <Stack.Screen options={{ title: 'Transcription' }} />
       <TranscriptionSettings />
     </Screen>

@@ -15,6 +15,8 @@ import { TranscriptionProvider } from '@/contexts/transcription-context';
 import { AiProvider } from '@/contexts/ai-context';
 import { NotesProvider } from '@/contexts/notes-context';
 import { ICloudProvider } from '@/contexts/icloud-context';
+import { ExportProvider } from '@/contexts/export-context';
+import { PlayerProvider } from '@/contexts/player-context';
 import { ErrorAlert } from '@/components/error-notice';
 
 function App() {
@@ -27,12 +29,16 @@ function App() {
             <AiProvider>
               <NotesProvider>
                 <ICloudProvider>
-                  {/* Innermost, so sheets and popovers it renders in its portal can still read app state. */}
-                  <HeroUINativeProvider>
-                    <StatusBar style={isDark ? 'light' : 'dark'} />
-                    <ErrorAlert />
-                    <Stack screenOptions={{ headerShown: false }} />
-                  </HeroUINativeProvider>
+                  <ExportProvider>
+                    <PlayerProvider>
+                      {/* Innermost, so sheets and popovers it renders in its portal can still read app state. */}
+                      <HeroUINativeProvider>
+                        <StatusBar style={isDark ? 'light' : 'dark'} />
+                        <ErrorAlert />
+                        <Stack screenOptions={{ headerShown: false }} />
+                      </HeroUINativeProvider>
+                    </PlayerProvider>
+                  </ExportProvider>
                 </ICloudProvider>
               </NotesProvider>
             </AiProvider>

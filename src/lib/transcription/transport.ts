@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
 import { requireTranscriptionNative } from '../../../modules/pocket-transcription';
 import { throwIfAborted, TranscriptionError } from './request';
@@ -5,6 +6,10 @@ import type { TranscriptionTransport } from './types';
 
 export const transcriptionTransport: TranscriptionTransport = {
   fetch: expoFetch as typeof fetch,
+  async read(uri) {
+    try { return await new File(uri).bytes(); }
+    catch { throw new TranscriptionError('unsupported-file'); }
+  },
   async upload(request) {
     throwIfAborted(request.signal);
     let native;
@@ -17,7 +22,7 @@ export const transcriptionTransport: TranscriptionTransport = {
     try {
       if (request.signal.aborted) cancel();
       const result = await native.upload(id, request.url, request.headers, request.parameters ?? null,
-        request.mimeType, request.uri);
+        request.mimeType, request.uri, request.range ? [request.range.offset, request.range.length] : null);
       throwIfAborted(request.signal);
       return result;
     } catch (error) {

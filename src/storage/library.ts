@@ -2,18 +2,22 @@ import { Directory, File, Paths, type FileHandle } from 'expo-file-system';
 import type { DownloadTarget, LocalRecording, Recording, Transport } from '@/lib/pocket/types';
 import { parseManifest } from '@/lib/icloud/archive';
 import type { RecordingManifest } from '@/lib/icloud/types';
-import { createIndexPublicationQueue, indexRecording } from './library-index';
-import { publishIndexSnapshot, readIndexSnapshot, type IndexStorage } from './index-snapshots';
+import type { Deletions } from '@/lib/pocket/deletions';
+import { createIndexPublicationQueue, indexRecording, type StoredRecording } from './library-index';
+import { publishIndexSnapshot, readIndexSnapshot } from './index-snapshots';
+import { snapshotFolder } from './snapshot-folder';
 
 const directory = () => new Directory(Paths.document, 'recordings');
 const publishLibrary = createIndexPublicationQueue();
-const indexStorage = (folder: Directory): IndexStorage => ({
-  list: () => folder.list().filter((entry): entry is File => entry instanceof File).map(entry => entry.name),
-  read: name => new File(folder, name).text(),
-  write: (name, contents) => new File(folder, name).write(contents),
-  move: (from, to) => new File(folder, from).move(new File(folder, to)),
-  remove: name => { const file = new File(folder, name); if (file.exists) file.delete(); },
-});
+const indexStorage = () => snapshotFolder('recordings');
+
+/** The recordings whose files are here. Only leaf names are stored: iOS can change the container's path. */
+function present(folder: Directory, entries: StoredRecording[]): LocalRecording[] {
+  return entries.flatMap(({ filename, ...metadata }) => {
+    const file = new File(folder, filename);
+    return metadata.textOnly || (file.exists && file.size === metadata.bytes) ? [{ ...metadata, uri: file.uri }] : [];
+  });
+}
 
 export async function loadLibrary(): Promise<LocalRecording[]> {
   const folder = directory();
@@ -22,13 +26,13 @@ export async function loadLibrary(): Promise<LocalRecording[]> {
     if (entry instanceof File && entry.name.endsWith('.part')) entry.delete();
   }
   try {
-    const entries = await readIndexSnapshot(indexStorage(folder));
-    return entries.flatMap(item => {
-      // Store only leaf names; iOS can change the app container URL after an update.
-      const file = new File(folder, item.filename);
-      const { filename: _filename, ...metadata } = item;
-      return file.exists && file.size === item.bytes ? [{ ...metadata, uri: file.uri }] : [];
-    });
+    const entries = await readIndexSnapshot(indexStorage());
+    for (const { filename, textOnly } of entries) {
+      // The app was closed right before the audio could go.
+      const file = new File(folder, filename);
+      if (textOnly && file.exists) file.delete();
+    }
+    return present(folder, entries);
   } catch { return []; }
 }
 
@@ -60,12 +64,12 @@ export function createDownloadTarget(recording: Recording, transport: Transport)
       }
       // Read the index without startup cleanup: another .part is never removed during a transfer.
       return publishLibrary(async () => {
-        const storage = indexStorage(folder);
+        const storage = indexStorage();
         const previous = await readIndexSnapshot(storage);
         // No await after this check: publication is the terminal completion boundary.
         if ((phase as string) === 'aborted') throw new Error('Download cancelled.');
         const file = new File(folder, `${stem}.mp3`);
-        part.move(file);
+        part.moveSync(file);
         const local: LocalRecording = { ...recording, uri: file.uri, bytes: expectedBytes, transport, downloadedAt: new Date().toISOString() };
         const replaced = previous.filter(item => item.id === recording.id && item.transport === transport);
         const next = [indexRecording(local, file.name), ...previous.filter(item => item.id !== recording.id || item.transport !== transport)];
@@ -87,16 +91,66 @@ export function createDownloadTarget(recording: Recording, transport: Transport)
   };
 }
 
-/** The native importer verifies SHA-256 before returning this fixed local audio path. */
-export function adoptCloudRecording(value: RecordingManifest, uri: string): Promise<LocalRecording> {
+/** A recording that arrived while the app wasn't open. Copied, so nothing is lost when the app ends before it is in the index. */
+export function adoptArrival({ uri, bytes, ...recording }: Recording & { uri: string; bytes: number }): Promise<LocalRecording> {
+  return publishLibrary(async () => {
+    const folder = directory();
+    folder.create({ idempotent: true, intermediates: true });
+    const storage = indexStorage();
+    const previous = await readIndexSnapshot(storage);
+    const known = present(folder, previous).find(item => item.id === recording.id && !item.textOnly);
+    if (known) return known;
+    const file = new File(folder, `${recording.date}_${recording.timestamp}_bluetooth_${Date.now()}.mp3`);
+    new File(uri).copySync(file);
+    if (file.size !== bytes) { file.delete(); throw new Error('A recording that arrived in the background is incomplete.'); }
+    const local: LocalRecording = { ...recording, uri: file.uri, bytes, transport: 'bluetooth', downloadedAt: new Date().toISOString() };
+    try { publishIndexSnapshot(storage, [indexRecording(local, file.name), ...previous]); }
+    catch (error) { file.delete(); throw error; }
+    return local;
+  });
+}
+
+/**
+ * Deletes recordings from this iPhone, or only their audio when the text stays, and returns what is left. `checksum`
+ * identifies audio that is about to go; without one the audio stays for now. Safe to repeat: whatever an interruption
+ * left over is finished the next time.
+ */
+export function deleteFromLibrary(ids: ReadonlySet<string>, deletions: Deletions,
+  checksum: (item: { id: string; uri: string; bytes: number }) => Promise<string | null>): Promise<LocalRecording[]> {
+  return publishLibrary(async () => {
+    const folder = directory();
+    const storage = indexStorage();
+    const next: StoredRecording[] = [];
+    const whole: File[] = [];
+    const audioOnly: File[] = [];
+    for (const item of await readIndexSnapshot(storage)) {
+      const deletion = ids.has(item.id) ? deletions[item.id] : undefined;
+      const file = new File(folder, item.filename);
+      if (deletion && !deletion.keepText) { whole.push(file); continue; }
+      if (!deletion || item.textOnly || !file.exists) { next.push(item); continue; }
+      const textOnly = await checksum({ id: item.id, uri: file.uri, bytes: item.bytes });
+      next.push(textOnly ? { ...item, textOnly } : item);
+      if (textOnly) audioOnly.push(file);
+    }
+    // An index entry without its file is dropped at the next start, and leftover audio of a kept text is deleted then.
+    for (const file of whole) if (file.exists) file.delete();
+    publishIndexSnapshot(storage, next);
+    for (const file of audioOnly) if (file.exists) file.delete();
+    return present(folder, next);
+  });
+}
+
+/** The native importer verifies SHA-256 before returning this fixed local audio path. Without audio only text is left. */
+export function adoptCloudRecording(value: RecordingManifest, uri: string | null): Promise<LocalRecording> {
   return publishLibrary(async () => {
     const manifest = parseManifest(JSON.stringify(value));
     const folder = directory();
+    folder.create({ idempotent: true, intermediates: true });
     const file = new File(folder, `icloud_${manifest.sha256}.mp3`);
-    if (uri !== file.uri || !file.exists || file.size !== manifest.bytes) {
+    if (uri !== null && (uri !== file.uri || !file.exists || file.size !== manifest.bytes)) {
       throw new Error('The downloaded iCloud audio is missing or has changed. Try syncing again.');
     }
-    const storage = indexStorage(folder);
+    const storage = indexStorage();
     const previous = await readIndexSnapshot(storage);
     const existing = previous.find(item => item.filename === file.name && item.id === manifest.id);
     if (existing) {
@@ -108,6 +162,7 @@ export function adoptCloudRecording(value: RecordingManifest, uri: string): Prom
     const local: LocalRecording = {
       id: manifest.id, date: manifest.date, timestamp: manifest.timestamp, durationSeconds: manifest.durationSeconds,
       uri: file.uri, bytes: manifest.bytes, transport: 'icloud', downloadedAt: new Date().toISOString(),
+      ...(uri === null ? { textOnly: manifest.sha256 } : {}),
     };
     // Keep the verified file on a failed publication so the next sync can adopt it without another download.
     publishIndexSnapshot(storage, [indexRecording(local, file.name), ...previous]);

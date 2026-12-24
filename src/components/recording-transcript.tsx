@@ -1,19 +1,21 @@
-import { useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { Button, Card, Spinner, useThemeColor } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Icon } from '@/components/icon';
 import { ActionButton } from '@/components/action-button';
 import { AppText } from '@/components/screen';
-import { Sheet } from '@/components/sheet';
+import { OtherWays } from '@/components/transcript/other-ways';
 import { useCopy } from '@/components/use-copy';
+import { useTranscribe } from '@/components/use-transcribe';
 import { useTranscription } from '@/contexts/transcription-context';
+import { readableText } from '@/lib/transcription/lines';
 import { getTranscriptionProvider } from '@/lib/transcription/providers';
-import { recordingKey, resumableJob } from '@/lib/transcription/state';
+import { recordingKey } from '@/lib/transcription/state';
 import type { LocalRecording } from '@/lib/pocket/types';
 
-// Four preview lines (text-sm leading-6); longer transcripts fade out and offer "Show more".
+// Four preview lines (text-sm leading-6); longer transcripts fade out.
 const PREVIEW_LINES = 4;
 const LINE_HEIGHT = 24;
 const FADE_HEIGHT = 48;
@@ -26,34 +28,20 @@ function CopyButton({ text }: { text: string }) {
     <Button isIconOnly size="sm" variant="ghost" className="-my-2 -mr-2" accessibilityLiveRegion="polite"
       accessibilityLabel={state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy transcript'}
       onPress={copy}>
-      <Ionicons name={state === 'copied' ? 'checkmark' : state === 'failed' ? 'alert-circle-outline' : 'copy-outline'} size={20}
+      <Icon name={state === 'copied' ? 'checkmark' : state === 'failed' ? 'alert-circle-outline' : 'copy-outline'} size={20}
         color={state === 'copied' ? success : state === 'failed' ? danger : foreground} />
     </Button>
   );
 }
 
-/** The full transcript with Copy text as its primary action. */
-function TranscriptSheet({ text, visible, onClose, children }: { text: string; visible: boolean; onClose(): void; children: React.ReactNode }) {
-  const { state, copy } = useCopy(text);
-  return <Sheet title="Transcript" visible={visible} onClose={onClose} scrollable
-    primary={{ label: state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : 'Copy text', onPress: copy }}>
-    {children}
-  </Sheet>;
-}
-
-/** The first lines of the transcript, fading into the card like HeroUI's scroll shadow when there is more. */
-function Preview({ text, onMore }: { text: string; onMore(): void }) {
+/** The beginning of the transcript; a tap anywhere opens all of it. */
+function Preview({ text, onOpen }: { text: string; onOpen(): void }) {
   const surface = useThemeColor('surface');
-  const [overflows, setOverflows] = useState(false);
-  // One block without the card's gap, so Show more sits right under the faded line.
   return <View>
-    <View style={{ maxHeight: PREVIEW_LINES * LINE_HEIGHT, overflow: 'hidden' }}>
-      {/* iOS reports only the lines that fit a clipped Text, so an unclipped invisible copy counts them. */}
-      <AppText className="text-sm leading-6" style={{ position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 }}
-        accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        onTextLayout={event => setOverflows(event.nativeEvent.lines.length > PREVIEW_LINES)}>{text}</AppText>
-      <AppText selectable className="text-sm leading-6">{text}</AppText>
-      {overflows && <Svg pointerEvents="none" width="100%" height={FADE_HEIGHT} style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Open transcript" onPress={onOpen} className="active:opacity-60"
+      style={{ maxHeight: PREVIEW_LINES * LINE_HEIGHT, overflow: 'hidden' }}>
+      <AppText className="text-sm leading-6" numberOfLines={PREVIEW_LINES + 1}>{text}</AppText>
+      <Svg pointerEvents="none" width="100%" height={FADE_HEIGHT} style={{ position: 'absolute', left: 0, right: 0, top: PREVIEW_LINES * LINE_HEIGHT - FADE_HEIGHT }}>
         <Defs>
           <LinearGradient id="transcript-fade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={surface} stopOpacity={0} />
@@ -61,44 +49,32 @@ function Preview({ text, onMore }: { text: string; onMore(): void }) {
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#transcript-fade)" />
-      </Svg>}
-    </View>
-    {overflows && <View className="-mb-4 items-center">
+      </Svg>
+    </Pressable>
+    <View className="-mb-4 items-center">
       {/* The ghost button's invisible padding would double the card's bottom padding. */}
-      <Button size="sm" variant="ghost" onPress={onMore}>Show more</Button>
-    </View>}
+      <Button size="sm" variant="ghost" onPress={onOpen}>Read and correct</Button>
+    </View>
   </View>;
 }
 
 export function RecordingTranscript({ recording }: { recording: LocalRecording }) {
   const transcription = useTranscription();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const confirming = useRef(false);
-  const key = recordingKey(recording);
-  const entry = transcription.entries[key];
-  const resume = resumableJob(entry);
-  const active = transcription.active?.recordingKey === key ? transcription.active : null;
-  const provider = getTranscriptionProvider(active?.provider ?? ((resume || entry?.status === 'complete') && entry
-    ? entry.provider : transcription.selectedProvider));
-  const disabled = transcription.loading || transcription.saving || Boolean(transcription.active);
-  const saved = transcription.savedProviders.includes(provider.id);
-  const text = entry?.status === 'complete' ? entry.text?.trim() ?? '' : '';
-
-  const confirmTranscription = () => {
-    if (disabled || !saved || confirming.current) return;
-    confirming.current = true;
-    const message = resume
-      ? `Resume checking ${provider.name} for the existing transcription. Your audio was already uploaded; this does not create another transcription. Charges for the original job still apply. Keep Open Pocket open. Failed requests are not retried automatically.`
-      : `This sends this recording’s audio to ${provider.name} for cloud transcription and bills your API account separately from ChatGPT. Keep Open Pocket open until it finishes. Failed requests are not retried automatically.${entry ? '\n\nA previous attempt may already have been billed. Retrying uploads the audio again and may incur another charge.' : ''}`;
-    Alert.alert(resume ? `Resume ${provider.name} transcription?` : `Transcribe with ${provider.name}?`, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => { confirming.current = false; } },
-      { text: resume ? 'Resume' : 'Upload & transcribe', onPress: () => {
-        confirming.current = false;
-        void transcription.start(recording, provider.id);
-      } },
-    ], { cancelable: true, onDismiss: () => { confirming.current = false; } });
-  };
+  const { entry, resume, provider, saved, disabled, confirm } = useTranscribe(recording);
+  const [choosing, setChoosing] = useState(false);
+  // "Use another app" was chosen on the transcript's own page, which closes first.
+  const { choose } = useLocalSearchParams<{ choose?: string }>();
+  useEffect(() => {
+    if (!choose) return;
+    const timer = setTimeout(() => { router.setParams({ choose: undefined }); setChoosing(true); }, 400);
+    return () => clearTimeout(timer);
+  }, [choose, router]);
+  const active = transcription.active?.recordingKey === recordingKey(recording) ? transcription.active : null;
+  const complete = entry?.status === 'complete';
+  const text = complete && entry.text?.trim() ? readableText({ ...entry, text: entry.text }) : '';
+  const open = () => router.push({ pathname: '/recordings/transcript', params: { id: recording.id } });
+  const otherApp = <ActionButton icon="apps-outline" label="Use another app" onPress={() => { transcription.clearError(); setChoosing(true); }} />;
 
   return (
     <View className="gap-3">
@@ -106,39 +82,37 @@ export function RecordingTranscript({ recording }: { recording: LocalRecording }
         <Card.Title className="flex-1">Transcript</Card.Title>
         {Boolean(text) && <CopyButton text={text} />}
       </View>
-      {entry?.status === 'complete' ? <>
-        {entry.unsaved && <View className="items-start gap-2">
-          <AppText className="text-sm text-danger" accessibilityRole="alert">Not saved yet. Save or copy this transcript before closing the app.</AppText>
-          <ActionButton icon="save-outline" label="Save transcript" isDisabled={disabled}
-            onPress={() => void transcription.start(recording)} />
-        </View>}
-        {text ? <>
-          <Preview text={text} onMore={() => setOpen(true)} />
-          <TranscriptSheet text={text} visible={open} onClose={() => setOpen(false)}>
-            <AppText className="text-xs text-muted">{provider.name}{entry.model ? ` · ${entry.model}` : ''}</AppText>
-            <AppText selectable className="text-base leading-7">{text}</AppText>
-          </TranscriptSheet>
-        </> : <AppText className="text-sm text-muted">No speech was detected.</AppText>}
-      </> : active ? <>
+      {active && <>
         <View className="flex-row items-center gap-2" accessibilityLiveRegion="polite" accessibilityState={{ busy: true }}>
-          <Spinner size="sm" /><AppText className="flex-1 text-sm text-muted">{active.stage} · {provider.name}</AppText>
+          <Spinner size="sm" /><AppText className="flex-1 text-sm text-muted">{active.stage} · {getTranscriptionProvider(active.provider).name}</AppText>
         </View>
         <AppText className="text-xs leading-5 text-muted">Keep Open Pocket open. Cancelling stops waiting; the provider may still process and bill this request.</AppText>
         <View className="items-start"><ActionButton icon="close" label="Cancel transcription" onPress={transcription.cancel} /></View>
-      </> : <>
-        {entry?.status === 'pending' && <AppText className="text-sm text-muted">Transcription interrupted. {resume ? `Resume the existing ${provider.name} job without uploading again.` : 'You can try again; the previous attempt may already have been billed.'}</AppText>}
-        {entry?.error && <AppText className="text-sm text-danger" accessibilityRole="alert">{entry.error}</AppText>}
-        {saved ? <View className="items-start">
-          <ActionButton icon={resume ? 'refresh' : 'document-text-outline'} isDisabled={disabled} onPress={confirmTranscription}
-            label={resume ? `Resume with ${provider.name}` : entry ? `Retry with ${provider.name}` : `Transcribe with ${provider.name}`} />
-        </View> : <>
-          <AppText className="text-sm text-muted">Add a {provider.name} API key to {resume ? 'resume this transcription' : 'transcribe this recording'}.</AppText>
-          <View className="items-start">
-            <ActionButton icon="settings-outline" label="Transcription settings" isDisabled={transcription.loading}
-              onPress={() => router.push('/settings/transcription')} />
-          </View>
-        </>}
       </>}
+      {complete && entry.unsaved && !active && <View className="items-start gap-2">
+        <AppText className="text-sm text-danger" accessibilityRole="alert">Not saved yet. Save or copy this transcript before closing the app.</AppText>
+        <ActionButton icon="save-outline" label="Save transcript" isDisabled={disabled} onPress={() => void transcription.start(recording)} />
+      </View>}
+      {text ? <Preview text={text} onOpen={open} />
+        : complete && !active ? <>
+          <AppText className="text-sm text-muted">No words were found in this recording.</AppText>
+          {!recording.textOnly && <View className="flex-row flex-wrap gap-2">
+            {saved && <ActionButton icon="refresh" label="Transcribe again" isDisabled={disabled} onPress={confirm} />}
+            {otherApp}
+          </View>}
+        </> : !active && (recording.textOnly ? <AppText className="text-sm text-muted">The audio was deleted before it was transcribed.</AppText> : <>
+          {entry?.status === 'pending' && <AppText className="text-sm text-muted">Transcription interrupted. {resume ? `Resume the ${provider.name} job without uploading again.` : 'You can try again; the previous attempt may already have been billed.'}</AppText>}
+          {entry?.error && <AppText className="text-sm text-danger" accessibilityRole="alert">{entry.error}</AppText>}
+          {!entry && !saved && <AppText className="text-sm leading-5 text-muted">Get the text from an app you already use, or connect a provider such as {provider.name}. A summary and to-dos can then be written from it.</AppText>}
+          <View className="flex-row flex-wrap gap-2">
+            {saved && <ActionButton icon={resume ? 'refresh' : 'document-text-outline'} isDisabled={disabled} onPress={confirm}
+              label={resume ? `Resume with ${provider.name}` : entry ? `Retry with ${provider.name}` : `Transcribe with ${provider.name}`} />}
+            {otherApp}
+            {!saved && <ActionButton icon="settings-outline" label="Connect a provider" isDisabled={transcription.loading}
+              onPress={() => router.push('/settings/provider')} />}
+          </View>
+        </>)}
+      <OtherWays recording={recording} visible={choosing} onClose={() => setChoosing(false)} onDone={() => { setChoosing(false); open(); }} />
     </View>
   );
 }

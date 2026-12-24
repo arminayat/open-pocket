@@ -1,23 +1,27 @@
 import { latestCopy } from '../pocket/recording-list';
 import type { LocalRecording } from '../pocket/types';
+import { readableText } from '../transcription/lines';
 import { recordingKey, type TranscriptEntry } from '../transcription/state';
 import type { SummaryEntry } from './state';
 
 export interface SummaryCandidate { recording: LocalRecording; transcript: string }
 
-/** Recordings automatic summaries would send, newest first: the copy each page shows, with a transcript and no summary, not imported from iCloud. */
+/**
+ * Recordings automatic summaries would send, newest first: the copy each page shows, with a transcript and no summary.
+ * `imports`: whether one that came through iCloud counts too, because no other device has or writes its summary.
+ */
 export function unsummarized(library: LocalRecording[], transcripts: Record<string, TranscriptEntry>,
-  summaries: Record<string, SummaryEntry>): SummaryCandidate[] {
+  summaries: Record<string, SummaryEntry>, imports: (recording: LocalRecording) => boolean): SummaryCandidate[] {
   const ids = [...new Set(library.map(recording => recording.id))].sort((a, b) => b.localeCompare(a));
   return ids.flatMap(id => {
     const recording = latestCopy(library, id);
-    // iCloud imports may get their summary from the device that made them; summarize those by hand.
-    if (!recording || recording.transport === 'icloud') return [];
+    if (!recording || (recording.transport === 'icloud' && !imports(recording))) return [];
     try {
       const key = recordingKey(recording);
       const transcript = transcripts[key];
       const text = transcript?.status === 'complete' && !transcript.unsaved ? transcript.text?.trim() : '';
-      return text && !summaries[key] ? [{ recording, transcript: text }] : [];
+      // With the speakers' names, so the summary says who said what.
+      return text && !summaries[key] ? [{ recording, transcript: readableText({ ...transcript, text }) }] : [];
     } catch { return []; }
   });
 }

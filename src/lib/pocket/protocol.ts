@@ -19,14 +19,20 @@ export const LEGACY: typeof PRIMARY = {
 export const WIFI_END_MARKER = Uint8Array.from([0xba, 0x5a, 2, 0x8f, 4, 0xba, 0x5a, 2, 0x8f, 4]);
 
 export class PocketError extends Error {
-  constructor(public readonly code: string, message: string) {
+  /** `detail` says what exactly happened, for the Debug log only. */
+  constructor(public readonly code: string, message: string, public readonly detail?: string) {
     super(message);
     this.name = 'PocketError';
   }
 }
 
+/** What helps is the same whatever went wrong on the way to the recorder. */
+const WAKE = 'Press its button to wake it, close the official Pocket app, and try again.';
 export const cancelledError = () => new PocketError('cancelled', 'Transfer cancelled.');
-export const disconnectedError = () => new PocketError('disconnected', 'Pocket disconnected. Wake it, close the official app, and reconnect.');
+export const disconnectedError = () => new PocketError('disconnected', `The connection to your Pocket was lost. ${WAKE}`);
+export const unreachableError = (detail: string) => new PocketError('bluetooth', `Your Pocket can’t be reached. ${WAKE}`, detail);
+export const silentError = (detail: string, code = 'timeout') => new PocketError(code, `Your Pocket isn’t answering. ${WAKE}`, detail);
+export const forbiddenError = () => new PocketError('permission', 'Open Pocket isn’t allowed to use Bluetooth. Turn on Bluetooth for Open Pocket in the Settings app.');
 
 export interface Response { name: string; value: string }
 export function parseResponse(text: string): Response | null {

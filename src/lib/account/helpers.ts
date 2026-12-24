@@ -14,6 +14,10 @@ export interface PocketAccountInfo {
   accountLabel: string;
 }
 
+const NO_SIGN_IN = 'Pocket doesn’t offer app sign-in right now. Use your key under Advanced connection instead.';
+export const REFUSED = 'Pocket didn’t accept Open Pocket’s sign-in. Use your key under Advanced connection instead.';
+export const UNFINISHED = 'Pocket sign-in didn’t finish. Try again, or use your key under Advanced connection.';
+
 export function objectValue(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown> : null;
@@ -22,7 +26,7 @@ export function objectValue(value: unknown): Record<string, unknown> | null {
 export function validateDeviceKey(input: string): string {
   const value = input.trim();
   if (!/^[\x21-\x7e]{16}$/.test(value) || value.includes('&')) {
-    throw new Error('The Pocket device key must be 16 ASCII characters, with no spaces or &.');
+    throw new Error('That isn’t a Pocket’s key. It has 16 characters, without spaces or &.');
   }
   return value;
 }
@@ -30,7 +34,7 @@ export function validateDeviceKey(input: string): string {
 /** Matches the vendor web bind-key algorithm. BLE compatibility still needs device verification. */
 export function deriveCandidateKey(userId: string): string {
   if (!userId || !/^[\x21-\x7e]+$/.test(userId) || userId.length > 128) {
-    throw new Error('Pocket returned an unsupported account identifier. Try importing a device key.');
+    throw new Error('Pocket returned an account ID Open Pocket can’t use. Use your Pocket’s own key under Advanced connection instead.');
   }
   return validateDeviceKey(userId.substring(0, 16).padEnd(16, '0'));
 }
@@ -41,7 +45,7 @@ export function trustedPocketEndpoint(value: unknown): string {
   try { url = new URL(value); } catch { throw new Error('Pocket returned an invalid sign-in endpoint.'); }
   if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash ||
       !['production.heypocketai.com', 'public.heypocketai.com'].includes(url.hostname)) {
-    throw new Error('Pocket returned an unsupported sign-in endpoint. Try an API key instead.');
+    throw new Error('Pocket returned an unexpected sign-in address. Use your key under Advanced connection instead.');
   }
   return url.href;
 }
@@ -52,11 +56,9 @@ export function parseOAuthMetadata(value: unknown): PocketOAuthMetadata {
       !metadata.code_challenge_methods_supported.includes('S256') ||
       !Array.isArray(metadata.token_endpoint_auth_methods_supported) ||
       !metadata.token_endpoint_auth_methods_supported.includes('none')) {
-    throw new Error('Pocket does not currently advertise public-client PKCE sign-in. Use an API key or device key.');
+    throw new Error(NO_SIGN_IN);
   }
-  if (!metadata.registration_endpoint) {
-    throw new Error('Pocket does not advertise app registration. Use an API key or device key.');
-  }
+  if (!metadata.registration_endpoint) throw new Error(NO_SIGN_IN);
   return {
     authorizationEndpoint: trustedPocketEndpoint(metadata.authorization_endpoint),
     tokenEndpoint: trustedPocketEndpoint(metadata.token_endpoint),
@@ -90,7 +92,7 @@ export function parseRegistration(value: unknown, redirectUri: string): string {
       data.client_id.length > 512 || data.client_secret ||
       (data.token_endpoint_auth_method && data.token_endpoint_auth_method !== 'none') ||
       (Array.isArray(data.redirect_uris) && !data.redirect_uris.includes(redirectUri))) {
-    throw new Error('Pocket did not accept this app’s native callback. Use an API key or device key instead.');
+    throw new Error(REFUSED);
   }
   return data.client_id;
 }
@@ -100,7 +102,7 @@ export function validateAuthorizationResult(expectedState: string, params: Recor
     throw new Error('Pocket sign-in could not be verified. Please start sign-in again.');
   }
   if (!params.code || params.code.length > 4096) {
-    throw new Error('Pocket did not return a sign-in code. Try again or use an API key.');
+    throw new Error(UNFINISHED);
   }
   return params.code;
 }
@@ -151,5 +153,5 @@ export function parseAccountInfo(result: unknown): PocketAccountInfo {
     const email = typeof data.email === 'string' && data.email.length <= 254 ? data.email : '';
     return { userId: data.userId, accountLabel: email || 'Pocket account' };
   }
-  throw new Error('Pocket did not return your account ID. Try an API key or import a device key.');
+  throw new Error('Pocket didn’t return your account ID. Use your Pocket’s own key under Advanced connection instead.');
 }

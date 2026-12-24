@@ -33,7 +33,7 @@ test('401 terminates immediately without refreshing or replaying rejected creden
   const fetcher: AccountFetcher = async () => {
     calls++; return new Response('private credential text', { status: 401 });
   };
-  await assert.rejects(readPocketAccount('synthetic-credential', fetcher), /authorization was rejected or expired/);
+  await assert.rejects(readPocketAccount('synthetic-credential', fetcher), /didn’t accept the sign-in/);
   assert.equal(calls, 1);
 });
 

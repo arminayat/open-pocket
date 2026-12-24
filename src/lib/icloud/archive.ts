@@ -3,16 +3,17 @@ import { isAiProviderId, validAiModelId } from '../ai/providers';
 import { compareSummaries, type SummaryEntry } from '../ai/state';
 import { MAX_NOTE_LENGTH } from '../notes/state';
 import { recordedAt, wallClock } from '../pocket/recording-list';
-import { isProviderId } from '../transcription/providers';
-import { recordingKey } from '../transcription/state';
-import type { ICloudMaterial, RecordingManifest, SummaryArtifact, TextArtifact, TranscriptArtifact } from './types';
+import { MAX_TRANSCRIPT } from '../transcription/lines';
+import { isProviderId, isTranscriptSource } from '../transcription/providers';
+import { lineDetails, recordingKey, type TranscriptEntry } from '../transcription/state';
+import type { ICloudMaterial, LinesArtifact, RecordingManifest, SummaryArtifact, TextArtifact, TranscriptArtifact } from './types';
 
 export const MAX_AUDIO_BYTES = 2_000_000_000;
 const MAX_JSON_BYTES = 8_000_000;
 const hashPattern = /^[a-f0-9]{64}$/;
 // Pocket names recordings `YYYYMMDDHHMMSS`; some (seen on firmware 1.8) use `PH` + `YYMMDDHHMMSS`.
 const timestampPattern = /^(?:\d{14}|PH\d{12})$/;
-const artifactPattern = /^(transcript|note|summary)-([a-f0-9]{64})\.json$/;
+const artifactPattern = /^(transcript|lines|note|summary)-([a-f0-9]{64})\.json$/;
 const revisionPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function object(value: unknown): Record<string, unknown> {
@@ -76,7 +77,8 @@ function localBase(manifest: RecordingManifest): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}/${two(date.getHours())}.${two(date.getMinutes())}`;
 }
 
-const ownedPattern = /^(\d{4}-\d{2}-\d{2})[/ ](\d{2})\.(\d{2})(?: \(([0-9a-f]{6})\))?(?: – (.+))?$/;
+/** iCloud itself adds a number (`14.00 2`) when two devices made the same folder at the same moment. */
+const ownedPattern = /^(\d{4}-\d{2}-\d{2})[/ ](\d{2})\.(\d{2})(?: \(([0-9a-f]{6})\)| \d)?(?: – (.+))?$/;
 
 /**
  * The parts of a name OpenPocket gave: day, time and title, current or from the earlier top-level layout. The time may
@@ -128,7 +130,7 @@ export function archivePath(path: string): { folder: string; leaf: string } | nu
   const folder = parts.slice(0, -1).join('/');
   const leaf = parts[parts.length - 1];
   if (!validFolderPath(folder)) return null;
-  if (!/^(?:recording\.json|audio\.mp3|transcript-[a-f0-9]{64}\.(?:json|txt)|(?:note|summary)-[a-f0-9]{64}\.(?:json|md))$/.test(leaf)) return null;
+  if (!/^(?:recording\.json|audio\.mp3|(?:transcript|lines)-[a-f0-9]{64}\.(?:json|txt)|(?:note|summary)-[a-f0-9]{64}\.(?:json|md))$/.test(leaf)) return null;
   return { folder, leaf };
 }
 
@@ -172,10 +174,18 @@ export function parseArtifact(text: string, leaf: string, sha256: string): TextA
   }
   if (item.kind === 'transcript') {
     exactKeys(item, ['schema', 'kind', 'text', 'updatedAt', 'provider', 'model']);
-    if (item.text.length > 2_000_000 || !isProviderId(item.provider) || typeof item.model !== 'string'
+    if (item.text.length > MAX_TRANSCRIPT || !isProviderId(item.provider) || typeof item.model !== 'string'
       || !item.model || item.model.length > 100 || /[\x00-\x1f\x7f]/.test(item.model)) {
       throw new Error('Invalid iCloud transcript.');
     }
+  } else if (item.kind === 'lines') {
+    // Later versions may add fields, so unknown ones are ignored here.
+    if (item.text.length > MAX_TRANSCRIPT || !isTranscriptSource(item.source) || typeof item.model !== 'string'
+      || !item.model || item.model.length > 100 || /[\x00-\x1f\x7f]/.test(item.model)) {
+      throw new Error('Invalid iCloud transcript.');
+    }
+    const { marks = [], speakers = [] } = lineDetails(item.text, item.marks, item.speakers);
+    return { schema: 1, kind: 'lines', text: item.text, updatedAt: item.updatedAt, source: item.source, model: item.model, marks, speakers };
   } else if (item.kind === 'summary') {
     exactKeys(item, ['schema', 'kind', 'title', 'text', 'updatedAt', 'provider', 'model']);
     if (typeof item.title !== 'string' || !item.title || item.title.length > 80 || /[\x00-\x1f\x7f]/.test(item.title)
@@ -198,10 +208,12 @@ export function artifactsForMaterial(material: ICloudMaterial): TextArtifact[] {
   const artifacts: TextArtifact[] = [];
   if (transcript?.recordingKey === key && transcript.status === 'complete' && !transcript.unsaved
     && typeof transcript.text === 'string' && transcript.model) {
-    artifacts.push({
-      schema: 1, kind: 'transcript', text: transcript.text, updatedAt: transcript.updatedAt,
-      provider: transcript.provider, model: transcript.model,
-    });
+    const { text, updatedAt, provider, model, marks = [], speakers = [] } = transcript;
+    // Older versions of the app only read this one: plain text from a provider they know.
+    if (isProviderId(provider)) artifacts.push({ schema: 1, kind: 'transcript', text, updatedAt, provider, model });
+    if (marks.length || !isProviderId(provider)) {
+      artifacts.push({ schema: 1, kind: 'lines', text, updatedAt, source: provider, model, marks, speakers });
+    }
   }
   if (note?.recordingKey === key) {
     artifacts.push({ schema: 1, kind: 'note', text: note.text, updatedAt: note.updatedAt, revision: note.revision });
@@ -213,11 +225,25 @@ export function artifactsForMaterial(material: ICloudMaterial): TextArtifact[] {
   return artifacts;
 }
 
-export function compareTranscriptArtifacts(a: TranscriptArtifact, b: TranscriptArtifact): number {
+/** The local transcript an iCloud document describes. */
+export function transcriptEntry(key: string, artifact: TranscriptArtifact | LinesArtifact): TranscriptEntry {
+  const { text, updatedAt, model } = artifact;
+  return { recordingKey: key, status: 'complete', text, updatedAt, model,
+    ...(artifact.kind === 'transcript' ? { provider: artifact.provider }
+      : { provider: artifact.source, ...lineDetails(text, artifact.marks, artifact.speakers) }) };
+}
+
+/** The newest transcript wins. The same version may exist with and without times; the one with times wins then. */
+export function compareTranscripts(a: TranscriptEntry, b: TranscriptEntry): number {
   const date = Date.parse(a.updatedAt) - Date.parse(b.updatedAt);
-  const aTie = JSON.stringify([a.provider, a.model, a.text]);
-  const bTie = JSON.stringify([b.provider, b.model, b.text]);
-  return date || (aTie < bTie ? -1 : aTie > bTie ? 1 : 0);
+  const times = Number(Boolean(a.marks)) - Number(Boolean(b.marks));
+  const tie = (entry: TranscriptEntry) => JSON.stringify([entry.provider, entry.model, entry.text, entry.speakers ?? []]);
+  return date || times || (tie(a) < tie(b) ? -1 : tie(a) > tie(b) ? 1 : 0);
+}
+
+/** Documents that replace each other: a transcript is stored with or without times. */
+export function documentFamily(kind: TextArtifact['kind']): 'transcript' | 'note' | 'summary' {
+  return kind === 'lines' ? 'transcript' : kind;
 }
 
 /** The local summary entry an iCloud summary document describes. */
@@ -227,7 +253,9 @@ export function summaryEntry(key: string, artifact: SummaryArtifact): SummaryEnt
 }
 
 export function compareArtifacts(a: TextArtifact, b: TextArtifact): number {
-  if (a.kind === 'transcript' && b.kind === 'transcript') return compareTranscriptArtifacts(a, b);
+  if ((a.kind === 'transcript' || a.kind === 'lines') && (b.kind === 'transcript' || b.kind === 'lines')) {
+    return compareTranscripts(transcriptEntry('', a), transcriptEntry('', b));
+  }
   if (a.kind === 'summary' && b.kind === 'summary') return compareSummaries(summaryEntry('', a), summaryEntry('', b));
   if (a.kind !== 'note' || b.kind !== 'note') throw new Error('Cannot compare different document kinds.');
   return Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || (a.revision < b.revision ? -1 : a.revision > b.revision ? 1 : 0);

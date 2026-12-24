@@ -18,7 +18,8 @@ final class ICloudDiscovery {
       guard valid() else { return }
       self.stopOnMain()
       let query = NSMetadataQuery()
-      query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+      // The library, and next to it (outside Documents) the notes devices leave each other.
+      query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryUbiquitousDataScope]
       // The container path can be reported with or without iOS's `/private` prefix.
       let base = root.standardizedFileURL.path
       let alias = base.hasPrefix("/private/var/") ? String(base.dropFirst(8)) : "/private" + base
@@ -70,8 +71,9 @@ final class ICloudDiscovery {
       let conflict = item.value(forAttribute: NSMetadataUbiquitousItemHasUnresolvedConflictsKey) as? Bool == true
       let failed = item.value(forAttribute: NSMetadataUbiquitousItemDownloadingErrorKey) != nil
         || item.value(forAttribute: NSMetadataUbiquitousItemUploadingErrorKey) != nil
-      return (url, ["downloaded": downloaded, "uploaded": uploaded, "conflict": conflict], failed,
-        "\(downloaded)\(uploaded)\(conflict)\(failed)")
+      var file: [String: Any] = ["downloaded": downloaded, "uploaded": uploaded, "conflict": conflict]
+      file["modified"] = Self.milliseconds(item.value(forAttribute: NSMetadataItemFSContentChangeDateKey) as? Date)
+      return (url, file, failed, "\(downloaded)\(uploaded)\(conflict)\(failed)")
     }
   }
 
@@ -91,6 +93,8 @@ final class ICloudDiscovery {
     }
   }
 
+  private static func milliseconds(_ date: Date?) -> Double? { date.map { $0.timeIntervalSince1970 * 1000 } }
+
   static func ready(_ url: URL) throws -> Bool {
     let values = try url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
       .ubiquitousItemDownloadingErrorKey])
@@ -107,9 +111,11 @@ final class ICloudDiscovery {
 
   static func file(_ url: URL, path: String) throws -> [String: Any] {
     let values = try url.resourceValues(forKeys: [.ubiquitousItemIsUploadedKey,
-      .ubiquitousItemUploadingErrorKey])
+      .ubiquitousItemUploadingErrorKey, .contentModificationDateKey])
     if values.ubiquitousItemUploadingError != nil { throw ICloudError.file }
-    return ["path": path, "downloaded": try ready(url), "uploaded": values.ubiquitousItemIsUploaded == true,
-      "conflict": try conflicts(url)]
+    var file: [String: Any] = ["path": path, "downloaded": try ready(url),
+      "uploaded": values.ubiquitousItemIsUploaded == true, "conflict": try conflicts(url)]
+    file["modified"] = milliseconds(values.contentModificationDate)
+    return file
   }
 }

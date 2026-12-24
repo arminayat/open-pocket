@@ -4,8 +4,8 @@ import { Screen } from '@/components/screen';
 
 export default function AiScreen() {
   return (
-    <Screen subtitle="Choose who writes titles and summaries from your transcripts.">
-      <Stack.Screen options={{ title: 'AI' }} />
+    <Screen subtitle="Choose who writes titles, summaries and to-dos from your transcripts, and how.">
+      <Stack.Screen options={{ title: 'Summaries' }} />
       <AiSettings />
     </Screen>
   );

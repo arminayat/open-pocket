@@ -59,9 +59,14 @@ struct TranscriptionUploadTarget {
 
 struct TranscriptionUploadSource {
   let url: URL
+  /// The whole file, checked again when it is read.
+  let fileBytes: Int64
+  /// The part to send.
+  let offset: Int64
   let bytes: Int64
 
-  static func validate(_ uri: String, documents: URL, maxBytes: Int64) throws -> Self {
+  /// `range` is an offset and a length for sending one piece of a recording; nil sends all of it.
+  static func validate(_ uri: String, documents: URL, maxBytes: Int64, range: [Int64]? = nil) throws -> Self {
     guard let url = URL(string: uri), url.isFileURL, url.pathExtension == "mp3",
       url.host == nil || url.host == "" || url.host == "localhost",
       url.user == nil, url.password == nil, url.port == nil, url.query == nil, url.fragment == nil
@@ -78,8 +83,14 @@ struct TranscriptionUploadSource {
     guard attributes[.type] as? FileAttributeType == .typeRegular,
       let count = attributes[.size] as? NSNumber, count.int64Value > 0
     else { throw TranscriptionUploadError.file }
-    guard count.int64Value <= maxBytes else { throw TranscriptionUploadError.size }
-    return Self(url: resolved, bytes: count.int64Value)
+    var (offset, bytes) = (Int64(0), count.int64Value)
+    if let range {
+      guard range.count == 2, range[0] >= 0, range[1] > 0, range[0] < count.int64Value,
+        range[1] <= count.int64Value - range[0] else { throw TranscriptionUploadError.request }
+      (offset, bytes) = (range[0], range[1])
+    }
+    guard bytes <= maxBytes else { throw TranscriptionUploadError.size }
+    return Self(url: resolved, fileBytes: count.int64Value, offset: offset, bytes: bytes)
   }
 }
 
@@ -119,7 +130,7 @@ struct TranscriptionUploadBody {
       defer { try? input.close() }
       var information = stat()
       guard fstat(descriptor, &information) == 0,
-        information.st_mode & S_IFMT == S_IFREG, information.st_size == source.bytes
+        information.st_mode & S_IFMT == S_IFREG, information.st_size == source.fileBytes
       else { throw TranscriptionUploadError.file }
       let boundary = "OpenPocket-\(UUID().uuidString)"
       var total: Int64 = 0
@@ -134,15 +145,16 @@ struct TranscriptionUploadBody {
         }
         try write(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n".utf8))
       }
-      var copied: Int64 = 0
-      while true {
+      try input.seek(toOffset: UInt64(source.offset))
+      var left = source.bytes
+      while left > 0 {
         try checkCancellation()
-        guard let chunk = try input.read(upToCount: 65_536), !chunk.isEmpty else { break }
-        copied += Int64(chunk.count)
-        guard copied <= source.bytes else { throw TranscriptionUploadError.file }
+        guard let chunk = try input.read(upToCount: Int(min(left, 65_536))), !chunk.isEmpty else {
+          throw TranscriptionUploadError.file
+        }
+        left -= Int64(chunk.count)
         try write(chunk)
       }
-      guard copied == source.bytes else { throw TranscriptionUploadError.file }
       if parameters != nil { try write(Data("\r\n--\(boundary)--\r\n".utf8)) }
       try output.synchronize()
       try checkCancellation()

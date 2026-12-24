@@ -2,37 +2,56 @@ import { View } from 'react-native';
 import Constants from 'expo-constants';
 import { Stack, useRouter } from 'expo-router';
 import { Button, ListGroup, Separator, Switch } from 'heroui-native';
-import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/contexts/app-theme-context';
 import { usePocket } from '@/contexts/pocket-context';
+import { Icon } from '@/components/icon';
 import { Screen } from '@/components/screen';
 import { AiRow } from '@/components/ai-settings';
+import { ExportRow } from '@/components/export/export-settings';
 import { ICloudIssues, ICloudRow } from '@/components/icloud-settings';
 import { LearnMore } from '@/components/learn-more';
 import { RecorderSection } from '@/components/recorder-section';
 import { Section } from '@/components/settings-parts';
 import { SheetLead, SheetPoint } from '@/components/sheet';
 import { TranscriptionRow } from '@/components/transcription-settings';
+import { recorderService } from '../../../../modules/pocket-recorder';
 
 function AutoDownloadRow() {
-  const pocket = usePocket();
+  const { settings, changeSettings } = usePocket();
   return (
     <ListGroup.Item accessible={false}>
       <ListGroup.ItemContent>
-        <ListGroup.ItemTitle>Download new recordings</ListGroup.ItemTitle>
-        <ListGroup.ItemDescription>{pocket.autoDownload ? 'Over Bluetooth, while Pocket is nearby' : 'Off'}</ListGroup.ItemDescription>
+        <ListGroup.ItemTitle>Get new recordings</ListGroup.ItemTitle>
+        <ListGroup.ItemDescription>{!settings.autoDownload ? 'Off' : recorderService ? 'Also while Open Pocket is closed' : 'While Open Pocket is open'}</ListGroup.ItemDescription>
       </ListGroup.ItemContent>
       <ListGroup.ItemSuffix className="flex-row items-center gap-3">
-        <LearnMore title="Automatic download" icon>
-          <SheetLead>New recordings save to this iPhone on their own.</SheetLead>
+        <LearnMore title="Get new recordings" icon>
+          <SheetLead>New recordings save to this iPhone on their own, over Bluetooth.</SheetLead>
           <View className="gap-3 pt-1">
-            <SheetPoint icon="bluetooth">Over Bluetooth while Pocket is nearby, so you stay on Wi-Fi.</SheetPoint>
-            <SheetPoint icon="moon-outline">Keeps going while Open Pocket is in the background.</SheetPoint>
-            <SheetPoint icon="refresh">Anything that fails retries the next time Pocket connects.</SheetPoint>
+            <SheetPoint icon="walk-outline">Your Pocket only has to be near your iPhone. What you recorded elsewhere arrives when they meet again.</SheetPoint>
+            <SheetPoint icon="moon-outline">Open Pocket doesn’t have to be open, and the iPhone can stay locked.</SheetPoint>
+            <SheetPoint icon="close-circle-outline">Only when you swipe Open Pocket away in the app switcher does iOS keep it from working. Then recordings arrive when you open it again.</SheetPoint>
           </View>
         </LearnMore>
-        <Switch isSelected={pocket.autoDownload} onSelectedChange={pocket.setAutoDownload}
-          accessibilityLabel="Download new recordings automatically" />
+        <Switch isSelected={settings.autoDownload} onSelectedChange={autoDownload => changeSettings({ autoDownload })}
+          accessibilityLabel="Get new recordings" />
+      </ListGroup.ItemSuffix>
+    </ListGroup.Item>
+  );
+}
+
+/** The recorder talks to one device at a time, so an iPhone that stays connected would keep a Mac away from it. */
+function ShareRow() {
+  const { settings, changeSettings, mac } = usePocket();
+  const isShared = settings.sharesPocket ?? Boolean(mac);
+  return (
+    <ListGroup.Item accessible={false}>
+      <ListGroup.ItemContent>
+        <ListGroup.ItemTitle>Share Pocket with my Mac</ListGroup.ItemTitle>
+        <ListGroup.ItemDescription>{isShared ? 'Looks for new recordings about every 15 minutes, then lets go' : 'Off. New recordings arrive at once'}</ListGroup.ItemDescription>
+      </ListGroup.ItemContent>
+      <ListGroup.ItemSuffix>
+        <Switch isSelected={isShared} onSelectedChange={sharesPocket => changeSettings({ sharesPocket })} accessibilityLabel="Share Pocket with my Mac" />
       </ListGroup.ItemSuffix>
     </ListGroup.Item>
   );
@@ -59,11 +78,12 @@ function DebugRow() {
 
 export default function SettingsScreen() {
   const { isDark, toggleTheme } = useAppTheme();
+  const { settings, saved } = usePocket();
   return (
     <Screen>
       <Stack.Screen options={{
         headerRight: () => <Button isIconOnly variant="ghost" accessibilityLabel="Switch color theme" onPress={toggleTheme}>
-          <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={22} color={isDark ? '#fafafa' : '#18181b'} />
+          <Icon name={isDark ? 'sunny-outline' : 'moon-outline'} size={22} color={isDark ? '#fafafa' : '#18181b'} />
         </Button>,
       }} />
       <RecorderSection />
@@ -71,6 +91,7 @@ export default function SettingsScreen() {
         <ListGroup>
           <AutoDownloadRow />
           <Separator className="mx-4" />
+          {recorderService && settings.autoDownload && saved && <><ShareRow /><Separator className="mx-4" /></>}
           <ICloudRow />
         </ListGroup>
         <ICloudIssues />
@@ -80,6 +101,8 @@ export default function SettingsScreen() {
           <TranscriptionRow />
           <Separator className="mx-4" />
           <AiRow />
+          <Separator className="mx-4" />
+          <ExportRow />
         </ListGroup>
       </Section>
       <Section title="Troubleshooting" footer={ABOUT}>

@@ -1,17 +1,21 @@
-import { BleManager, State, type Characteristic, type Device, type Subscription } from 'react-native-ble-plx';
+import { BleErrorCode, BleManager, State, type Characteristic, type Device, type Subscription } from 'react-native-ble-plx';
 import { fromByteArray, toByteArray } from 'base64-js';
 import { deadline, ResponseInbox } from './inbox';
 import { ConnectionGeneration } from './lifecycle';
-import { disconnectedError, LEGACY, PocketError, PRIMARY, ResponseDecoder } from './protocol';
+import { disconnectedError, forbiddenError, LEGACY, PocketError, PRIMARY, ResponseDecoder, silentError, unreachableError, type Response } from './protocol';
 import type { DiagnosticLogger, PocketDevice } from './types';
+
+const unsupported = () => new PocketError('unsupported', 'This device can’t use Bluetooth.');
+const switchedOff = () => new PocketError('bluetooth-off', 'Bluetooth is off. Turn it on in the Settings app, then try again.');
 
 export function connectionError(error: unknown): PocketError {
   if (error instanceof PocketError) return error;
   const code = typeof error === 'object' && error !== null && 'errorCode' in error ? Number(error.errorCode) : null;
-  if (code === 101 || code === 601) return new PocketError('permission', 'Allow Bluetooth access for Open Pocket in iPhone Settings.');
-  if (code === 102) return new PocketError('unsupported', 'Bluetooth is unavailable. Use an iPhone development build.');
-  if (code === 104) return new PocketError('bluetooth-off', 'Turn on Bluetooth in iPhone Settings and retry.');
-  return new PocketError('bluetooth', 'Bluetooth operation failed. Wake Pocket, close the official app, and reconnect.');
+  if (code === BleErrorCode.BluetoothUnauthorized) return forbiddenError();
+  if (code === BleErrorCode.BluetoothUnsupported) return unsupported();
+  if (code === BleErrorCode.BluetoothPoweredOff) return switchedOff();
+  if (code === BleErrorCode.DeviceDisconnected || code === BleErrorCode.DeviceNotConnected) return disconnectedError();
+  return unreachableError(`Bluetooth error ${code ?? 'unknown'}.`);
 }
 
 export class PocketConnection {
@@ -28,6 +32,8 @@ export class PocketConnection {
   private writeTail: Promise<unknown> = Promise.resolve();
   private finishScan: (() => void) | null = null;
   private disconnectListeners = new Set<() => void>();
+  /** Every message, also the ones nobody asked for: a recording started or stopped. */
+  onResponse: (response: Response) => void = () => {};
   private connected = false;
   private lifecycle = new ConnectionGeneration();
   private scanLifecycle = new ConnectionGeneration();
@@ -38,7 +44,7 @@ export class PocketConnection {
     this.checkState(initial);
     if (initial === State.PoweredOn) return;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => { subscription.remove(); reject(new PocketError('bluetooth', 'Bluetooth is still starting. Retry in a moment.')); }, 12000);
+      const timer = setTimeout(() => { subscription.remove(); reject(new PocketError('bluetooth', 'Bluetooth is still starting. Try again in a moment.')); }, 12000);
       const finish = (state: State) => {
         try {
           this.checkState(state);
@@ -51,9 +57,9 @@ export class PocketConnection {
     });
   }
   private checkState(state: State): void {
-    if (state === State.Unauthorized) throw new PocketError('permission', 'Allow Bluetooth access for Open Pocket in iPhone Settings.');
-    if (state === State.PoweredOff) throw new PocketError('bluetooth-off', 'Turn on Bluetooth in iPhone Settings and retry.');
-    if (state === State.Unsupported) throw new PocketError('unsupported', 'Bluetooth is unavailable. Use a physical iPhone development build.');
+    if (state === State.Unauthorized) throw forbiddenError();
+    if (state === State.PoweredOff) throw switchedOff();
+    if (state === State.Unsupported) throw unsupported();
   }
 
   async scan(onDevice: (device: PocketDevice) => void): Promise<void> {
@@ -112,17 +118,18 @@ export class PocketConnection {
       await this.selectChannels(device, generation);
       this.lifecycle.assertCurrent(generation);
       const decoder = new ResponseDecoder();
+      const receive = (response: Response) => { inbox.push(response); this.onResponse(response); };
       this.commandSubscription = device.monitorCharacteristicForService(this.channel.service, this.channel.notify, (error, characteristic) => {
         if (!this.lifecycle.current(generation)) return;
         if (error) { inbox.fail(connectionError(error)); return; }
         if (!characteristic?.value) return;
         try {
           const text = String.fromCharCode(...toByteArray(characteristic.value));
-          decoder.feed(text).forEach(response => inbox.push(response));
+          decoder.feed(text).forEach(receive);
           if (this.flushTimer) clearTimeout(this.flushTimer);
           this.flushTimer = setTimeout(() => {
             if (!this.lifecycle.current(generation)) return;
-            try { decoder.flush().forEach(response => inbox.push(response)); }
+            try { decoder.flush().forEach(receive); }
             catch { inbox.fail(new PocketError('protocol', 'Pocket returned an invalid control response. Reconnect.')); }
           }, 50);
         } catch { inbox.fail(new PocketError('protocol', 'Pocket returned an invalid control response. Reconnect.')); }
@@ -173,7 +180,7 @@ export class PocketConnection {
       const write = this.withoutResponse
         ? this.device.writeCharacteristicWithoutResponseForService(this.channel.service, this.writeUuid, value)
         : this.device.writeCharacteristicWithResponseForService(this.channel.service, this.writeUuid, value);
-      await deadline(write, 5000, () => new PocketError('stalled', 'Pocket stopped accepting commands. Wake it, close the official app, and reconnect.'));
+      await deadline(write, 5000, () => silentError('It took no more commands.', 'stalled'));
       this.lifecycle.assertCurrent(generation);
       return mark;
     };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AUTO_RECONNECT_RETRY_MS, autoReconnectDue, nextAutoDownload } from '../src/lib/pocket/auto-download';
+import { AUTO_RECONNECT_RETRY_MS, autoReconnectDue, createListAge, nextAutoDownload } from '../src/lib/pocket/auto-download';
 import type { LocalRecording, Recording } from '../src/lib/pocket/types';
 
 const recording = (id: string): Recording => ({ id, date: '2026-10-22', timestamp: id, durationSeconds: 60 });
@@ -19,6 +19,23 @@ test('recordings that failed or were cancelled this connection are not retried i
   const listing = [recording('c'), recording('b')];
   assert.equal(nextAutoDownload(listing, [], new Set(['c']))?.id, 'b');
   assert.equal(nextAutoDownload(listing, [], new Set(['c', 'b'])), null);
+});
+
+test('a list read before a recording ended is out of date', () => {
+  const list = createListAge();
+  assert.deepEqual([list.isCurrent(), list.isDue()], [false, true], 'nothing was read yet');
+  list.finished(list.begin());
+  assert.deepEqual([list.isCurrent(), list.isDue()], [true, false]);
+  list.changed();
+  assert.deepEqual([list.isCurrent(), list.isDue()], [false, true]);
+  // It ends while the list is being read.
+  const since = list.begin();
+  list.changed();
+  list.finished(since);
+  assert.deepEqual([list.isCurrent(), list.isDue()], [false, true]);
+  // Reading fails: the old list still doesn't count, and it isn't read again in a loop.
+  list.begin();
+  assert.deepEqual([list.isCurrent(), list.isDue()], [false, false]);
 });
 
 test('automatic reconnect starts at once, then waits between attempts', () => {

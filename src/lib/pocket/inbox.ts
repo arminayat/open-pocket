@@ -1,4 +1,4 @@
-import { cancelledError, PocketError, type Response } from './protocol';
+import { cancelledError, silentError, type Response } from './protocol';
 
 interface Entry extends Response { sequence: number }
 interface Waiter {
@@ -32,8 +32,9 @@ export class ResponseInbox {
     this.failure = error;
     for (const waiter of [...this.waiters]) { waiter.clean(); waiter.reject(error); }
   }
-  wait(name: string, since: number, timeout = 10000, signal?: AbortSignal, acceptValue: (value: string) => boolean = () => true): Promise<Response> {
-    const accept = (response: Response) => response.name === name && acceptValue(response.value);
+  wait(name: string | string[], since: number, timeout = 10000, signal?: AbortSignal, acceptValue: (value: string) => boolean = () => true): Promise<Response> {
+    const names = [name].flat();
+    const accept = (response: Response) => names.includes(response.name) && acceptValue(response.value);
     if (signal?.aborted) return Promise.reject(cancelledError());
     if (this.failure) return Promise.reject(this.failure);
     const previous = this.entries.find(e => e.sequence > since && accept(e));
@@ -43,7 +44,7 @@ export class ResponseInbox {
       const abort = () => { waiter.clean(); reject(cancelledError()); };
       const timer = setTimeout(() => {
         waiter.clean();
-        reject(new PocketError('timeout', `Pocket did not answer ${name}. Wake it, close the official app, and reconnect.`));
+        reject(silentError(`No answer to ${names[0]}.`));
       }, timeout);
       waiter.clean = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); this.waiters.delete(waiter); };
       signal?.addEventListener('abort', abort, { once: true });

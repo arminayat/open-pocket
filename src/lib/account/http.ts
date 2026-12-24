@@ -9,8 +9,8 @@ export type AccountFetcher = typeof fetch;
 export class PocketHttpError extends Error {
   constructor(readonly status: number) {
     super(status === 401
-      ? 'Pocket authorization was rejected or expired. Sign in again, or check your API key.'
-      : `Pocket could not complete the request (HTTP ${status}). Please try again.`);
+      ? 'Pocket didn’t accept the sign-in or the API key. Check it and try again.'
+      : `Pocket’s account service has a problem (HTTP ${status}). Try again later.`);
     this.name = 'PocketHttpError';
   }
 }
@@ -25,10 +25,10 @@ async function withRequest<T>(url: string, init: RequestInit,
     if (!response.ok) throw new PocketHttpError(response.status);
     return await read(response);
   } catch (error) {
-    if (controller.signal.aborted) throw new Error('Pocket account request timed out. Check your internet connection and try again.');
+    if (controller.signal.aborted) throw new Error('Pocket’s account service isn’t answering. Check your internet connection and try again.');
     if (error instanceof PocketHttpError) throw error;
     // Avoid propagating URL, callback, token, response-body, or browser error strings.
-    throw new Error('Pocket returned an incomplete account response, or the connection failed. Please try again.');
+    throw new Error('Open Pocket couldn’t reach Pocket’s account service. Check your internet connection and try again.');
   } finally { clearTimeout(timeout); }
 }
 
@@ -103,7 +103,7 @@ export async function readPocketAccount(credential: string,
     }));
     if (!result || typeof result.protocolVersion !== 'string' ||
         !/^\d{4}-\d{2}-\d{2}$/.test(result.protocolVersion)) {
-      throw new Error('Pocket returned an unsupported account session. Try an API key or device key.');
+      throw new Error('Pocket’s account service has changed. Use your Pocket’s own key under Advanced connection instead.');
     }
     protocolVersion = result.protocolVersion;
     await rpc('notifications/initialized', {}, true);

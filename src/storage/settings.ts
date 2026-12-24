@@ -1,19 +1,7 @@
 import { File, Paths } from 'expo-file-system';
+import { DEFAULT_SETTINGS, parseSettings, type AppSettings } from '@/lib/pocket/settings';
 
-export interface AppSettings {
-  /** Download each recording found on the recorder over Bluetooth without user action. */
-  autoDownload: boolean;
-}
-
-export const DEFAULT_SETTINGS: AppSettings = { autoDownload: true };
 const settingsFile = () => new File(Paths.document, 'settings.json');
-
-export function parseSettings(text: string): AppSettings {
-  try {
-    const value = JSON.parse(text) as Partial<AppSettings>;
-    return { autoDownload: typeof value.autoDownload === 'boolean' ? value.autoDownload : DEFAULT_SETTINGS.autoDownload };
-  } catch { return DEFAULT_SETTINGS; }
-}
 
 export async function loadSettings(): Promise<AppSettings> {
   const file = settingsFile();

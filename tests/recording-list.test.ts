@@ -42,5 +42,5 @@ test('the recorder names recordings in UTC; the app shows local days and times',
 
 test('times and durations are formatted for display', () => {
   assert.equal(recordingTime({ ...recording('x'), timestamp: 'icloud' }), 'icloud');
-  assert.equal(formatDuration(68), '1m 8s');
+  assert.deepEqual([16, 68, 7530].map(formatDuration), ['16s', '1m 8s', '2h 5m']);
 });
