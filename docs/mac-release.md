@@ -141,6 +141,7 @@ All are version 0.1.0.
 | 202612232013 | `51a5ef1` | Never starts the Pocket twice | **Approved 2026-12-23, current** |
 | 202612241022 | `3669692` | Gets recordings from the Pocket into one library shared with the iPhone; record from the app; search, corrections, speaker names, export, Reminders, Claude and ChatGPT. Gestures leave the person's recording alone | Not submitted, internal only until it was tried with a real Pocket |
 | 202612241436 | `9ecb438` | Dictation reliable: no lost first words, what wasn't typed is kept. Send and save a thought with the Pocket's button, one chosen app for the text, connect Hex directly | Not submitted, internal only until it was tried with a real Pocket |
+| 202612241529 | `7e76419` | Without Recent dictations and Copy last dictation, which belong to the dictation app. Reads only Hex's folder | Not submitted, internal only until it was tried with a real Pocket |
 
 What was seen working on installed TestFlight builds: Accessibility in the sandbox (202612180912),
 Hex set up from Open Pocket and a Pocket dictation through it (202612181207), and Pocket Mic loaded
