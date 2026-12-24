@@ -47,7 +47,7 @@ You can record, listen, search and take notes without an AI account. Open Pocket
 
 From then on new recordings arrive by themselves whenever your Pocket is near, also while Open Pocket is closed and the iPhone is locked. Only when you swipe the app away in the app switcher do they wait until you open it again.
 
-**Record from anywhere.** On an iPhone with iOS 18 or later, add the control **Record with Pocket** to the Lock Screen, Control Center or the Action button, or say “Record with Open Pocket”. With watchOS 26 it also works on Apple Watch. **Settings → Record without opening the app** shows how.
+**Record from anywhere.** On an iPhone with iOS 18 or later, add the control **Record with Pocket** to the Lock Screen, Control Center or the Action button, or say “Record with Open Pocket”. With watchOS 26 or later it also works on Apple Watch. **Settings → Record without opening the app** shows how.
 
 ## Set up your Mac
 

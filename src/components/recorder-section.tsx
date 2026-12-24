@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { ActionSheetIOS, Alert, findNodeHandle, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, Card, Chip, ListGroup, Separator } from 'heroui-native';
+import { Card, Chip, ListGroup, Separator } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from './icon';
 import { usePocket } from '@/contexts/pocket-context';
 import { useAppTheme } from '@/contexts/app-theme-context';

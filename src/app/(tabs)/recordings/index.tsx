@@ -1,7 +1,8 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { Button, Card, ListGroup, Spinner, useThemeColor } from 'heroui-native';
+import { Card, ListGroup, Spinner, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { RecorderBar } from '@/components/recordings/recorder-bar';
 import { DaySection, RecordingRow } from '@/components/recordings/recording-row';

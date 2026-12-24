@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Slider, useThemeColor } from 'heroui-native';
+import { Slider, useThemeColor } from 'heroui-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import { Button } from '@/components/button';
 import { usePlayback, usePlayer } from '@/contexts/player-context';
 import type { LocalRecording } from '@/lib/pocket/types';
 import { clock } from '@/lib/transcription/lines';

@@ -80,6 +80,8 @@ The container is `iCloud.com.nestorcodecrafters.openpocket`. iOS reports it as `
 
 They need no recorder, account or internet connection. What they can't show is listed in [development.md](../development.md#what-to-verify-on-hardware).
 
+Look at iPhone screens in an **iPhone 18 Pro** simulator, never in the foldable iPhone Duo (owner's rule). With Xcode 27.1 that means iOS 27.0, because Apple's iOS 27.1 simulator runs only the Duo: `xcodebuild -downloadPlatform iOS -buildVersion 24A434`. The simulator has no Bluetooth.
+
 ## Distribution
 
 [iPhone](../testflight.md) and [Mac](../mac-release.md), one App Store Connect app. Both pages have the build tables and the texts. `expo.ios.buildNumber` is raised by hand; the Mac takes the time. App Store Connect can be driven through its API with a team key; none is in this repository, which is public.

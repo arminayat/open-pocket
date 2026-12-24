@@ -42,7 +42,7 @@ export function StartAnywhereRow() {
           <Place icon="options-outline" name="Control Center">Swipe down, tap + at the top, then Add a Control. Search for Open Pocket.</Place>
           <Place icon="lock-closed-outline" name="Lock Screen">Touch and hold the Lock Screen, tap Customize, remove a button at the bottom and add this one.</Place>
           <Place icon="phone-portrait-outline" name="Action button">In iPhone Settings › Action Button, choose Controls.</Place>
-          <Place icon="watch-outline" name="Apple Watch">With watchOS 26, add it to Control Center on the watch.</Place>
+          <Place icon="watch-outline" name="Apple Watch">With watchOS 26 or later, add it to Control Center on the watch.</Place>
         </>}
         <Place icon="mic-outline" name="Siri and Shortcuts">Say “Record with Open Pocket”, or use Start Recording in a shortcut.</Place>
       </View>

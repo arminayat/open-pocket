@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Button, Input, Label, TextArea, TextField } from 'heroui-native';
+import { Input, Label, TextArea, TextField } from 'heroui-native';
 import { randomUUID } from 'expo-crypto';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Button } from '@/components/button';
 import { EditorSheet } from '@/components/editor-sheet';
 import { AppText } from '@/components/screen';
 import { useAi } from '@/contexts/ai-context';

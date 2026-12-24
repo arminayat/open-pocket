@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Input, Label, Spinner, TextField, useThemeColor } from 'heroui-native';
+import { Card, Input, Label, Spinner, TextField, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from './icon';
 import { usePocket } from '@/contexts/pocket-context';
 import { PocketDevice } from '@/components/pocket-device';
@@ -20,7 +21,7 @@ function StepCard({ number, title, summary, state, last, children }: {
         <View accessibilityLabel={`Step ${number}, ${label}`}
           className={`h-8 w-8 items-center justify-center rounded-full ${state === 'done' ? 'bg-success' : state === 'current' ? 'bg-foreground' : 'border border-separator'}`}>
           {state === 'done' ? <Icon name="checkmark" size={18} color={onSuccess} />
-            : <AppText className={`text-sm ${state === 'current' ? 'text-background' : 'text-muted'}`} style={{ fontFamily: 'Inter_600SemiBold' }}>{number}</AppText>}
+            : <AppText className={`text-sm ${state === 'current' ? 'text-background' : 'text-muted'}`} style={{ fontFamily: 'Inter_600SemiBold' }} maxFontSizeMultiplier={1.4}>{number}</AppText>}
         </View>
         {!last && <View className={`mt-1 w-0.5 flex-1 ${state === 'done' ? 'bg-success' : 'bg-separator'}`} />}
       </View>

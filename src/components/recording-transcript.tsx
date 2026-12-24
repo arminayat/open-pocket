@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { Button, Card, Spinner, useThemeColor } from 'heroui-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { Card, Spinner, useThemeColor } from 'heroui-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { ActionButton } from '@/components/action-button';
 import { AppText } from '@/components/screen';
@@ -15,10 +16,9 @@ import { getTranscriptionProvider } from '@/lib/transcription/providers';
 import { recordingKey } from '@/lib/transcription/state';
 import type { LocalRecording } from '@/lib/pocket/types';
 
-// Four preview lines (text-sm leading-6); longer transcripts fade out.
+// Four preview lines (text-sm leading-6); longer transcripts fade out over the last two.
 const PREVIEW_LINES = 4;
 const LINE_HEIGHT = 24;
-const FADE_HEIGHT = 48;
 
 /** The card's copy icon; it turns into a checkmark (or alert) after copying. */
 function CopyButton({ text }: { text: string }) {
@@ -37,11 +37,12 @@ function CopyButton({ text }: { text: string }) {
 /** The beginning of the transcript; a tap anywhere opens all of it. */
 function Preview({ text, onOpen }: { text: string; onOpen(): void }) {
   const surface = useThemeColor('surface');
+  const line = LINE_HEIGHT * useWindowDimensions().fontScale;
   return <View>
     <Pressable accessibilityRole="button" accessibilityLabel="Open transcript" onPress={onOpen} className="active:opacity-60"
-      style={{ maxHeight: PREVIEW_LINES * LINE_HEIGHT, overflow: 'hidden' }}>
+      style={{ maxHeight: PREVIEW_LINES * line, overflow: 'hidden' }}>
       <AppText className="text-sm leading-6" numberOfLines={PREVIEW_LINES + 1}>{text}</AppText>
-      <Svg pointerEvents="none" width="100%" height={FADE_HEIGHT} style={{ position: 'absolute', left: 0, right: 0, top: PREVIEW_LINES * LINE_HEIGHT - FADE_HEIGHT }}>
+      <Svg pointerEvents="none" width="100%" height={2 * line} style={{ position: 'absolute', left: 0, right: 0, top: (PREVIEW_LINES - 2) * line }}>
         <Defs>
           <LinearGradient id="transcript-fade" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={surface} stopOpacity={0} />

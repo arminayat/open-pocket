@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useThemeColor } from 'heroui-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
@@ -47,6 +47,8 @@ export function NoteEditor({ visible, initial, saving, canSave, onCancel, onSave
   const [state, setState] = useState<StyleState | null>(null);
   const [dirty, setDirty] = useState(false);
   const insets = useSafeAreaInsets();
+  // The editor doesn't follow the iPhone's text size by itself.
+  const textScale = Math.min(2, useWindowDimensions().fontScale);
   const { foreground, muted, accent, style } = useNoteMarkdownStyle();
   const background = useThemeColor('background');
 
@@ -64,7 +66,7 @@ export function NoteEditor({ visible, initial, saving, canSave, onCancel, onSave
         placeholderTextColor={muted} cursorColor={accent} selectionColor={accent}
         markdownStyle={{ strong: style.strong, em: style.em, link: style.link }}
         onChangeState={setState} onChangeMarkdown={markdown => setDirty(markdown.trim() !== initial.trim())}
-        style={{ flex: 1, color: foreground, fontSize: 17, paddingHorizontal: 20, paddingTop: 8 }} />
+        style={{ flex: 1, color: foreground, fontSize: 17 * textScale, paddingHorizontal: 20, paddingTop: 8 }} />
       <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         <View className="flex-row justify-between border-t border-separator px-3 py-2"
           style={{ backgroundColor: background, paddingBottom: Math.max(insets.bottom, 8) }}>

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, useThemeColor } from 'heroui-native';
+import { Card, useThemeColor } from 'heroui-native';
 import { EnrichedMarkdownText } from 'react-native-enriched-markdown';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { ActionButton } from '@/components/action-button';
 import { NoteEditor, useNoteMarkdownStyle } from '@/components/note-editor';

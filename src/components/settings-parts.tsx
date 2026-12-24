@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
-import { Button, Card, Input, ListGroup, Separator, TextField, useThemeColor } from 'heroui-native';
+import { Card, Input, ListGroup, Separator, TextField, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon, type IconName } from './icon';
 import { AppText } from './screen';
 

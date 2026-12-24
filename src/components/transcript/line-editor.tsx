@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Input, TextArea, TextField } from 'heroui-native';
+import { Input, TextArea, TextField } from 'heroui-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { Button } from '@/components/button';
 import { ActionButton } from '@/components/action-button';
 import { EditorSheet } from '@/components/editor-sheet';
 import { AppText } from '@/components/screen';

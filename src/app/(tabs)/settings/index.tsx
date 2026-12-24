@@ -1,7 +1,8 @@
 import { View } from 'react-native';
 import Constants from 'expo-constants';
 import { Stack, useRouter } from 'expo-router';
-import { Button, ListGroup, Separator, Switch } from 'heroui-native';
+import { ListGroup, Separator, Switch } from 'heroui-native';
+import { Button } from '@/components/button';
 import { useAppTheme } from '@/contexts/app-theme-context';
 import { usePocket } from '@/contexts/pocket-context';
 import { Icon } from '@/components/icon';

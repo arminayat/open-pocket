@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
-import { Button, Card, Spinner } from 'heroui-native';
+import { Card, Spinner } from 'heroui-native';
+import { Button } from '@/components/button';
 import { useChatGPT } from '@/contexts/chatgpt-context';
 import { usePocket } from '@/contexts/pocket-context';
 import { LearnMore } from '@/components/learn-more';
@@ -26,8 +27,8 @@ export function ChatGPTConnection() {
   return (
     <Card>
       <Card.Body className="gap-3">
-        <View className="flex-row items-center justify-between gap-3">
-          <Card.Title className="flex-1">ChatGPT</Card.Title>
+        <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <Card.Title>ChatGPT</Card.Title>
           <LearnMore title="ChatGPT">
             <SheetLead>Titles and summaries from your ChatGPT plan, no API key needed.</SheetLead>
             <View className="gap-3 pt-1">

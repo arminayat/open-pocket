@@ -1,5 +1,6 @@
 import { Share, View } from 'react-native';
-import { Button, useThemeColor } from 'heroui-native';
+import { useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { useICloudSwitch } from '@/components/icloud-settings';
 import { AppText } from '@/components/screen';

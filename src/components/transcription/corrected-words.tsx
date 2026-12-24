@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, ListGroup, Separator, useThemeColor } from 'heroui-native';
+import { ListGroup, Separator, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { ActionButton } from '@/components/action-button';
 import { Section } from '@/components/settings-parts';

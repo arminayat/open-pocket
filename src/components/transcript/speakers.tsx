@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { Button } from 'heroui-native';
+import { Button } from '@/components/button';
 import { useAppTheme } from '@/contexts/app-theme-context';
 
 /** One colour per speaker, readable as text on the page in either theme. The name is always there too. */

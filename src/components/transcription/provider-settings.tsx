@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Alert, View } from 'react-native';
-import { Button, Card, Spinner, Switch } from 'heroui-native';
+import { Card, Spinner, Switch } from 'heroui-native';
+import { Button } from '@/components/button';
 import { AppText } from '@/components/screen';
 import { ApiKeyCard, ChoiceList, ErrorRow, LinkRows, Section } from '@/components/settings-parts';
 import { SpeakersSection } from '@/components/transcription/speakers-section';

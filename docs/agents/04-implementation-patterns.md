@@ -31,7 +31,7 @@
 
 ## iPhone
 
-- Uniwind classes and HeroUI Native components. Font scaling stays on; `useLargeText()` stacks what no longer fits beside each other.
+- Uniwind classes and HeroUI Native components. Font scaling stays on; `useLargeText()` stacks what no longer fits beside each other. Take `Button` from `components/button.tsx`, never from HeroUI: its label shrinks to fit at large text sizes instead of being cut off.
 - `useEffectEvent` functions are called from effects only. AppState goes active, inactive, background.
 - `HeroUINativeProvider` is the innermost root provider, because sheets and menus render there.
 - A sheet opens only when `visible` changes from false to true, and never above a page that is itself a sheet; there, use `EditorSheet` or go back first. `sheet.tsx` replaces a closed one when the window changes size, or it peeks in after a foldable iPhone was turned.

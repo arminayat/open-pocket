@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import { BottomSheet, Button, useThemeColor } from 'heroui-native';
+import { BottomSheet, useThemeColor } from 'heroui-native';
 import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button } from '@/components/button';
 import { Icon, type IconName } from './icon';
 import { AppText, TITLE_FONT } from './screen';
 
@@ -31,7 +32,7 @@ export function SheetStep({ number, action, children }: { number: number; action
   return (
     <View className="flex-row items-start gap-3">
       <View className="h-6 w-6 items-center justify-center rounded-full bg-foreground">
-        <AppText className="text-xs text-background" style={{ fontFamily: 'Inter_600SemiBold' }}>{number}</AppText>
+        <AppText className="text-xs text-background" style={{ fontFamily: 'Inter_600SemiBold' }} maxFontSizeMultiplier={1.2}>{number}</AppText>
       </View>
       <View className="flex-1 items-start gap-2 pt-0.5">
         <AppText className="text-sm leading-5">{children}</AppText>

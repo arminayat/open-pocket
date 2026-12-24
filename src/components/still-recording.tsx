@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Alert, Linking } from 'react-native';
-import { Button, ListGroup, useThemeColor } from 'heroui-native';
+import { ListGroup, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { usePocket } from '@/contexts/pocket-context';
 import { REMINDER_HOURS } from '@/lib/pocket/settings';
 import { recorderService, type AlertAccess } from '../../modules/pocket-recorder';

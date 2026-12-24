@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, Card, ListGroup, Separator, Spinner, Switch, useThemeColor } from 'heroui-native';
+import { Card, ListGroup, Separator, Spinner, Switch, useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { AppText } from '@/components/screen';
 import { ChoiceList, ErrorRow, Section } from '@/components/settings-parts';

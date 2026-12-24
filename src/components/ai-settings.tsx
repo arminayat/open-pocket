@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Alert, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Button, Card, ListGroup, Spinner, Switch } from 'heroui-native';
+import { Card, ListGroup, Spinner, Switch } from 'heroui-native';
+import { Button } from '@/components/button';
 import { ChatGPTConnection } from '@/components/chatgpt-connection';
 import { AppText } from '@/components/screen';
 import { ApiKeyCard, ChoiceList, ErrorRow, LinkRows, Section } from '@/components/settings-parts';

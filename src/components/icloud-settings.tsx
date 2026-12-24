@@ -1,5 +1,6 @@
 import { Alert, View } from 'react-native';
-import { Button, ListGroup, Spinner, Switch } from 'heroui-native';
+import { ListGroup, Spinner, Switch } from 'heroui-native';
+import { Button } from '@/components/button';
 import { LearnMore } from './learn-more';
 import { SheetLead, SheetPoint } from './sheet';
 import { AppText } from './screen';

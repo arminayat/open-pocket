@@ -1,9 +1,10 @@
 import { useState, useSyncExternalStore } from 'react';
 import { View } from 'react-native';
-import { Button, Card } from 'heroui-native';
+import { Card } from 'heroui-native';
 import { File, Paths } from 'expo-file-system';
 import { Stack } from 'expo-router';
 import * as Sharing from 'expo-sharing';
+import { Button } from '@/components/button';
 import { AppText, Screen } from '@/components/screen';
 import { diagnostics, safeErrorMessage } from '@/lib/diagnostics';
 import { usePocket } from '@/contexts/pocket-context';

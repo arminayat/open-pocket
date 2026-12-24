@@ -1,6 +1,7 @@
 import { FlatList, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
-import { Button, useThemeColor } from 'heroui-native';
+import { useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { DaySection } from '@/components/recordings/recording-row';
 import { closeOpenRow } from '@/components/recordings/swipe-to-delete';
 import { byDay, useRecordings } from '@/components/recordings/use-recordings';

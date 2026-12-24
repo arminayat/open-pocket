@@ -1,4 +1,5 @@
-import { Button, useThemeColor } from 'heroui-native';
+import { useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon, type IconName } from './icon';
 
 type Props = Pick<React.ComponentProps<typeof Button>, 'onPress' | 'isDisabled' | 'accessibilityLiveRegion'> & {
@@ -12,7 +13,7 @@ export function ActionButton({ icon, label, ...props }: Props) {
   return (
     <Button size="sm" variant="secondary" className="max-w-full" accessibilityLabel={label} {...props}>
       <Icon name={icon} size={16} color={color} />
-      <Button.Label className="shrink" numberOfLines={1} maxFontSizeMultiplier={1.3}>{label}</Button.Label>
+      <Button.Label>{label}</Button.Label>
     </Button>
   );
 }

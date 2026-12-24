@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { Button, Card, Spinner } from 'heroui-native';
+import { Card, Spinner } from 'heroui-native';
+import { Button } from '@/components/button';
 import { Icon } from '@/components/icon';
 import { PocketDevice } from '@/components/pocket-device';
 import { AppText, useLargeText } from '@/components/screen';

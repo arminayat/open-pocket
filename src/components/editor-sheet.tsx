@@ -1,5 +1,6 @@
 import { Alert, Modal, View } from 'react-native';
-import { Button, useThemeColor } from 'heroui-native';
+import { useThemeColor } from 'heroui-native';
+import { Button } from '@/components/button';
 import { AppText, TITLE_FONT, useSideMargins } from './screen';
 
 /**
