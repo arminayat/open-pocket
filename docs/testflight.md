@@ -1,72 +1,105 @@
-# External TestFlight
+# iPhone TestFlight
 
-App Store Connect app: **Open Pocket Beta** (was "OpenPocket Private"; "OpenPocket" and "Open Pocket" are taken by other accounts). On devices the app is called **Open Pocket**. Bundle ID: `com.nestorcodecrafters.openpocket`.
+For maintainers. The iPhone and Mac apps share one App Store Connect app, **Open Pocket Beta** ("OpenPocket" and "Open Pocket" belong to other accounts). On devices the app is called **Open Pocket**. Bundle ID `com.nestorcodecrafters.openpocket`, team G6WL4CPNV3. The Mac's side is in [mac-release.md](mac-release.md).
 
-Build 0.1.0 (4) was uploaded as internal-only. It cannot be added to an external testing group. Build 0.1.0 (5) removes that upload restriction; Apple processing, Beta App Review, and public-link availability must be verified separately from a successful upload.
+| Group | Who | Gets builds |
+| --- | --- | --- |
+| **Me** (internal) | The maintainer | As soon as Apple has processed them |
+| **Beta users** (external) | Everyone with the public link, https://testflight.apple.com/join/qkq1GB2v | After Beta App Review |
 
-## Upload an iPhone build
+## Upload a build
 
-Use the release team and registered App ID from [app.json](../app.json). Sign in to Xcode with an authorized account and increment `expo.ios.buildNumber` before each upload. After completing the [development build checks](development.md#local-checks), run `npm run ios:testflight` from the repository root.
+1. Run the [checks](development.md#local-checks).
+2. Raise `expo.ios.buildNumber` in [app.json](../app.json) and commit.
+3. Run `npm run ios:testflight`. The [script](../scripts/testflight.sh) prebuilds, archives and uploads a Release build with the account Xcode is signed in to. The archive stays in the ignored `build/testflight/build-<number>/`. Warnings about missing dSYMs of prebuilt frameworks don't matter.
+4. Wait until Apple has processed it, then set its What to Test. The internal group has it now.
 
-The [release script](../scripts/testflight.sh) prebuilds, archives and uploads a Release build eligible for external testing. It recreates `build/testflight/build-<number>/` for the archive and export options. After Apple processes the build, complete the test information, add the build to the intended external group and submit it for Beta App Review as needed. Check approval, group access and the public invitation separately. Uploading alone doesn’t publish to the App Store or enable external installs.
+An upload alone reaches nobody outside. Work from a clean checkout of the commit, for example a Git worktree.
 
-## Submission copy
+## Give it to external testers
+
+A build that does something new with the recorder goes to the internal group first and is tried with a real Pocket ([what to verify](development.md#what-to-verify-on-hardware)). Then:
+
+1. Compare the beta description and review notes in App Store Connect with the texts below and replace them if they differ. Both platforms share them.
+2. Update the public Gist when [public-beta.md](public-beta.md) or [privacy.md](privacy.md) changed: `gh gist edit e19411ea87e00624cc029ecedbf51635`. App Store Connect links to both files there ([marketing URL](https://gist.github.com/arminayat/e19411ea87e00624cc029ecedbf51635#file-public-beta-md), [privacy URL](https://gist.github.com/arminayat/e19411ea87e00624cc029ecedbf51635#file-privacy-md)). They describe what external testers have, so don't update them earlier.
+3. Add the build to **Beta users** and submit it for Beta App Review.
+4. Check the state again later, and write it down in the table below.
+
+Good to know:
+
+- Apple approves a further build of an approved version at once. The Mac's builds waited longer.
+- One build per platform can be in review. A second submission fails with `ANOTHER_BUILD_IN_REVIEW`.
+- After an approval, adding the build to a group returned 404 for about 50 minutes once, then worked.
+- "Test iPhone and iPad Apps on Apple Silicon Macs" is off for Beta users, so Mac testers get the Mac app.
+- Why a build was rejected is only shown on App Store Connect's website, not through its API.
+
+## Texts
 
 ### Beta app description
 
-Shared by the iPhone and Mac builds (App Store Connect has one description per app).
+App Store Connect still has the shorter text of 2026-11-22. Replace it with this when the features of build 11 go to external testers:
 
-Open Pocket is an independent, unofficial app for owners of an already-activated Pocket recorder, on iPhone and Mac.
+> Open Pocket is an independent, unofficial app for owners of an already-activated Pocket recorder, on iPhone and Mac.
+>
+> New recordings arrive by themselves over Bluetooth. Listen, search every word, name speakers and correct mistakes once. Transcripts come from an app you already use, such as Hex on your Mac, or from a cloud provider with your own API key, which may charge for usage. Turn summaries into to-dos in Apple Reminders, export everything to Obsidian or any folder, and keep it in sync through your own iCloud Drive.
+>
+> Mac: also use your Pocket as the microphone for the dictation app you already use, such as OpenWhispr, Wispr Flow, Superwhisper or Hex, tap the recorder to trigger shortcuts, apps and media keys, and let Claude or ChatGPT answer questions about your recordings. Requires macOS 14 or later. Dictation needs the included Pocket Mic audio driver.
+>
+> A compatible physical Pocket recorder is required. Open Pocket is not affiliated with or supported by the maker of Pocket.
 
-iPhone: connect your recorder, download and play your recordings, share audio, and write notes. Optional features include transcription using your own provider API key, AI titles and summaries, and iCloud Drive sync. API providers may charge for usage.
+### What to test, build 11
 
-Mac: use your Pocket as the microphone for the dictation app you already use, such as OpenWhispr, Wispr Flow, or Superwhisper, and tap the recorder to trigger shortcuts, apps, and media keys. Requires macOS 14 or later and the included Pocket Mic audio driver.
-
-A compatible physical Pocket recorder is required. Open Pocket is not affiliated with or supported by the maker of Pocket.
-
-### What to test
-
-- Connect an already-activated Pocket recorder through Settings and confirm it appears with battery and firmware information.
-- Download a short recording over Bluetooth, then play and share it while disconnected.
-- Add and edit a note on a saved recording.
-- Optionally configure your own transcription provider API key and transcribe a short recording. Confirm the provider and potential charges before uploading.
-- Optionally generate an AI title and summary from a completed transcript using your chosen AI provider.
-- With iCloud sync enabled, check that audio and saved text appear in the Open Pocket folder in iCloud Drive. If you have a second installation on the same Apple account, check that it imports them.
-- Report connection failures, interrupted downloads, playback problems, and sync conflicts through TestFlight feedback. Do not include API keys, device keys, private recordings, or unredacted account details.
+> iPhone beta. You need an activated Pocket recorder.
+> - New recordings arrive by themselves, also while Open Pocket is closed. Record something, stop, and look a few minutes later.
+> - Record without opening the app: add the control "Record with Pocket" to Control Center or the Lock Screen (iOS 18 or later), or say "Start recording with Open Pocket". Check that your Pocket really starts and stops.
+> - Transcripts from other apps: with iCloud sync on, turn on Transcribe with Hex in Open Pocket on your Mac. Or open a recording and choose Use another app.
+> - In a transcript, tap a line to hear it, hold it to correct it, name a speaker, and fix a word everywhere.
+> - Search for something you said, not only for titles.
+> - Settings, Summaries: pick a summary style or write your own. Add a to-do to Reminders.
+> - Settings, Export: write your recordings into Obsidian or any folder.
+> - Delete a test recording you don't need. It should also disappear from your other devices and, at the next connection, from your Pocket. This can't be undone.
+> - Still recording? asks you after two hours. You can choose one hour in Settings.
+> Tell us if a recording doesn't arrive, arrives twice or has gaps, or if your Pocket drops the connection. Please don't include API keys, your Pocket key or private recordings.
 
 ### Beta App Review notes
 
-This app works with a physical Pocket recorder that has already been activated using the manufacturer's app. It does not activate recorders, modify firmware, or delete recordings from the recorder. Recorder access uses the owner's Pocket sign-in, personal API key, or device key. There is no separate OpenPocket account or shared demo credential.
+One text for both platforms, at most 4,000 characters. App Store Connect still has the text of 2026-12-23, which says that the Mac only reads the library and that nothing is deleted on the recorder. That is right for the builds Beta users have. Replace it with this before submitting build 11 or a Mac build with the same features:
 
-Without recorder hardware, the reviewer can open the app and inspect Settings, connection setup, and provider settings; the recording workflow requires hardware and an owner-authorized account/device key. Do not represent those workflows as reviewable without the hardware. If Apple needs a demonstration video or access arrangement, provide it before claiming review readiness.
+> HOW TO REVIEW WITHOUT A RECORDER
+> Open Pocket is a companion app for a physical Pocket voice recorder, on iPhone and Mac. There is no Open Pocket account, so no demo account. Both apps open without signing in.
+> - iPhone: Recordings is empty until a recorder is connected. Settings and all its screens can be opened and inspected.
+> - Mac: a setup window opens first. "Set up later" closes it. Dictate, Recordings, Gestures and Settings can then be opened. Nothing has to be installed for this.
+>
+> WHAT NEEDS THE RECORDER
+> Connecting, downloading, starting a recording, dictating and gestures need a Pocket already activated with its maker's app, and its owner's key. The owner signs in to Pocket in the browser (OAuth with PKCE), pastes an API key, or pastes the recorder's key. The app does not activate recorders or change firmware. It deletes a recording from the recorder only after the person deleted it in the app and confirmed that. If you need a demonstration, please use the contact details above.
+>
+> IPHONE
+> - Background mode bluetooth-central: with "Get new recordings" on, the app connects to the person's recorder and saves new recordings, also while closed. It can be turned off in Settings.
+> - The control, Siri and Shortcuts actions start and stop a recording on the recorder. The iPhone's microphone is never used.
+> - Transcripts come from other apps (share, Shortcuts, paste, a file) or from the person's own account with a cloud provider. Summaries use the person's own account too. Both are off until set up, and those providers may charge. Audio or text is sent only after the person asks for it or turns on automatic processing.
+> - Reminders, a folder for exported notes and iCloud sync are used only after the person turns them on. Keys are kept in the Keychain; the recorder key also in iCloud Keychain, so the person's Mac can use it.
+>
+> MAC
+> - Pocket sign-in opens the browser. The result comes back to a temporary 127.0.0.1 address. The account ID is read once to derive the recorder's key, and the tokens are discarded.
+> - Recordings are downloaded from the recorder and kept in the app's iCloud Drive folder of the same Apple Account, together with transcripts, notes and corrections.
+> - Claude and ChatGPT: off until turned on. The app then answers apps on the same Mac at 127.0.0.1 (network server entitlement), read only, at an address with a secret. It can't be reached from the network. "Add to Claude" opens an extension file in the Claude app, which asks before installing it.
+> - Pocket Mic is an optional audio driver, used only for dictation. The app is sandboxed and never installs it: Setup shows a command the person can run in Terminal, which opens our signed installer, and macOS asks for administrator approval.
+> - Dictation works with the person's own dictation app. Accessibility is asked for only to press its hotkey and the media keys the person chooses. The app does not read the screen.
+> - Read-only access to the folders of Hex and OpenWhispr shows recent dictations. Hex is asked over its local API on 127.0.0.1 to dictate or to transcribe a recording on the Mac.
+> - Notifications are optional: low battery, and a recording that has been running for long.
 
-Transcription and AI features are optional. API-key providers use the tester's own account and may incur provider charges. ChatGPT sign-in is separate from Pocket access and does not supply audio transcription. Audio uploads and transcript requests require the user's action or opt-in automatic processing. iCloud sync is off by default and requires explicit opt-in. Credentials stay in device-only Keychain.
+## Builds
 
-## App Store Connect steps
+All are version 0.1.0.
 
-1. Wait for build 0.1.0 (5) to finish processing and confirm it is eligible for external testing.
-2. Complete Test Information with the beta description and the maintainer's verified feedback contact and any required URLs. Public marketing URL: https://gist.github.com/arminayat/e19411ea87e00624cc029ecedbf51635#file-public-beta-md . Privacy URL: https://gist.github.com/arminayat/e19411ea87e00624cc029ecedbf51635#file-privacy-md . Source copies are `docs/public-beta.md` and `docs/privacy.md`; update the public Gist when these change. 
-3. Complete Beta App Review Information with the maintainer's actual contact details and accurate hardware/sign-in requirements. Do not invent a demo account.
-4. Use the existing external group **Beta users**, add the newest build, and use the testing notes above.
-5. Submit the build for Beta App Review. This is separate from App Store review and does not publish an App Store listing.
-6. Enable the group's public link. Record the actual URL and Apple review status here once verified. Testers can install only when Apple permits external testing.
+| Build | Uploaded | From | What changed | Beta users |
+| --- | --- | --- | --- | --- |
+| 4 | 2026-11-01 | | Uploaded for internal testing only | Not possible |
+| 5 | 2026-11-04 | | First external build | Approved |
+| 6 | 2026-11-22 | | New name | Approved |
+| 7 | 2026-12-07 | `6bff2e8` | Shows and copies the recorder key for the Mac | Approved |
+| 8 | 2026-12-09 | `df9b2f1` | Tries a login the recorder ignored again on a fresh link, writes commands like the vendor's app | Approved |
+| 9 | 2026-12-18 | `9f97cad` | Shares the recorder key through iCloud Keychain | Not submitted |
+| 10 | 2026-12-23 | `883a848` | Local times instead of UTC, no doubled Bluetooth packets on firmware 1.8.9, opens the connection like the vendor's app | **Approved 2026-12-23, current** |
 
-## Status
-
-2026-11-04: build 0.1.0 (5) archived successfully, passed `codesign --verify --deep --strict`, and uploaded to Apple (`Uploaded OpenPocket`, `EXPORT SUCCEEDED`, exit 0). Export options explicitly set `testFlightInternalTestingOnly` to false. Archive and export metadata are retained under ignored `build/testflight/build-5`; future builds use this location outside generated `ios/`. Missing dSYM warnings for prebuilt frameworks did not prevent upload. No configured App Store Connect API credentials or cached Fastlane session were found in the standard locations checked.
-
-2026-11-05 live App Store Connect result: build **0.1.0 (5)** was submitted to Beta App Review and is **Waiting for Review** in the existing external group **Beta users** (1 build, 0 testers at submission). The public link **https://testflight.apple.com/join/qkq1GB2v** is enabled, with no custom tester limit. Apple explicitly reports that testers cannot join until the group has an approved build. Automatic tester notification was selected during submission; approval/public installation is not yet established.
-
-The beta description, review contact supplied by the maintainer, hardware review notes, and build-specific What to Test instructions were saved. Sign-in is not required to open the app; the review notes explain that recorder workflows require physical hardware and owner-authorized Pocket access. The prior private-repository marketing/privacy placeholders were replaced by the public Gist URLs above. Both public document sections returned HTTP 200 without authentication, and App Store Connect confirmed the metadata as Saved before submission. No app code, environment variable, migration, signed binary, or physical-device behavior changed in this submission step.
-
-2026-11-21 App Store Connect check (read-only): iOS build **0.1.0 (5)** is **Approved** for external testing, in **Beta users** and the internal group. The public link https://testflight.apple.com/join/qkq1GB2v is live: the unauthenticated join page offers "Join the OpenPocket Private beta". The group has 0 external testers. Its setting "Test iPhone and iPad Apps on Apple Silicon Macs" is on, so until a macOS build is approved, Mac testers get the iPhone build. The Beta App Description is shared by both platforms and still describes an iPhone-only app. The beta's public name is the App Store Connect app name, "OpenPocket Private".
-
-2026-11-21 changes: the Beta App Description in App Store Connect now covers iPhone and Mac (the copy above; confirmed saved after a reload). `docs/privacy.md` (new Mac section, effective 21 November 2026) and `docs/public-beta.md` (iPhone and Mac) were republished to the Gist with `gh gist edit` and match the repository. Beta users' "Test iPhone and iPad Apps on Apple Silicon Macs" is now Not Available (Apple Vision Pro left Available). Renaming the app to "OpenPocket" failed: App Store Connect reports the name is already used, so the app (and the public join page) is still "OpenPocket Private"; another name is the maintainer's choice.
-
-The Beta App Review notes in App Store Connect are shared by both platforms; on 2026-11-21 a Mac paragraph was appended (text in [mac-release.md](mac-release.md)), and the macOS build was added to Beta users and submitted for review.
-
-2026-11-22, through the App Store Connect API (a team API key the maintainer already had; no key is stored in this repository): renaming the app to "Open Pocket" was refused (`DUPLICATE.DIFFERENT_ACCOUNT`, the name is used by another account), so at the maintainer's choice it is now **Open Pocket Beta** (read back). The Beta App Description uses the new name (the copy above). The macOS build 0.1.0 (202611202203) is **Approved** and in external testing in Beta users. iOS build **0.1.0 (6)** (renamed app, the Settings "unofficial" line, aligned Expo packages) was archived and uploaded (`ARCHIVE SUCCEEDED`, `Upload succeeded`, `EXPORT SUCCEEDED`), processed, got What to Test notes, was added to Beta users and submitted. Apple approved it at once (a later build of an approved version), so it is in external testing; it expires about 2027-02-20. Beta users had 1 tester. Nobody has installed build 6 or the Mac build yet. Later that day the Mac TestFlight build 0.1.0 (202611221026), with the new name and iCloud Recordings, was uploaded and left in the internal group only ([mac-release.md](mac-release.md)); the shared review notes' Mac paragraph was replaced to mention Recordings. `docs/privacy.md` (effective 22 November 2026: new name, Mac Recordings) and `docs/public-beta.md` (new name) were republished to the Gist with `gh gist edit` and match the repository.
-
-2026-12-07, through the App Store Connect API: iOS build **0.1.0 (7)** from `main` at `6bff2e8` (Settings › Open Pocket for Mac shows and copies the recorder key) was archived and uploaded (`ARCHIVE SUCCEEDED`, `Upload succeeded`, `EXPORT SUCCEEDED`), processed (VALID, no encryption), got What to Test notes (the new key row, then the usual checks), was added to **Beta users** and submitted; Apple approved it at once, so it is **In Beta Testing**. The macOS build 0.1.0 (202612071201) went the same way and was **Waiting for Beta Review** at the last check ([mac-release.md](mac-release.md)). Later that day macOS 0.1.0 (202612071517) (Pocket Mic loaded with a Terminal command instead of a restart) was uploaded and added to Beta users; its review submission waits for 202612071201's review to end. The review notes' Mac paragraph now describes copying the key from the iPhone. `docs/privacy.md` (effective 7 December 2026: key copy on iPhone, paste and clipboard clearing on Mac) was republished to the Gist with `gh gist edit` and matches the repository; `docs/public-beta.md` was unchanged. Beta users had 1 tester. Installing build 7 or the new Mac build, and the copy-and-paste handoff on real devices, are unverified.
-
-2026-12-09, through the App Store Connect API: iOS build **0.1.0 (8)** from `main` at `df9b2f1` (a login the recorder ignores is retried on a fresh link, 6 s per attempt and up to 3 attempts; commands go to `001120a2` with response like the vendor app) was archived and uploaded, processed (VALID), got a connection-fix What to Test, was submitted (approved at once) and added to **Beta users**: **In Beta Testing**. For about 50 minutes after approval, adding it to the group returned 404 ("no resource of type builds") before it succeeded. macOS 0.1.0 (202612091944) went into Beta users and the internal group; its review waits for 202612071201 ([mac-release.md](mac-release.md)). Not verified on a device with a real Pocket.
+**Not verified on a device with a real Pocket:** the connection changes of builds 8 to 10, and the key's way to the Mac through iCloud Keychain. Three existing recordings of a Pocket contained no doubled packets, so build 10's fix for them is proven only with constructed data.

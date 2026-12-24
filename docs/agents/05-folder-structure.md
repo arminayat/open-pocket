@@ -1,28 +1,42 @@
 # Folder structure
 
-- `src/app`: Expo Router screens and native tabs; each tab is a folder (`(tabs)/<tab>/_layout.tsx` stack + `index.tsx` screen; pushed pages such as `recordings/[id].tsx` live beside it).
-- `src/components`: common screens, error alert, playback, setup stepper, optional ChatGPT connection card, transcription/iCloud settings, transcript preview and sheet, read-only summary placeholder, editable recording notes, shared `Sheet` and `ActionButton`, tab stack, the Open Pocket for Mac key row and sheet (`mac-key.tsx`), and the shared `useCopy` clipboard hook (`use-copy.ts`).
-- `src/contexts`: theme, Pocket device/session state, independent ChatGPT/transcription/notes state, and iCloud composition of their durable data.
-- `src/lib/account`: OAuth/MCP lookup and pure response helpers.
-- `src/lib/chatgpt`: ChatGPT OAuth, account/session ownership, HTTP and pure validation helpers. `src/lib/oauth-session.ts` serializes the shared native sign-in session across providers.
-- `src/lib/pocket`: BLE connection, inbox, protocol, transfer orchestration, types.
-- `src/lib/transcription`: fixed provider metadata, pure API adapters, request validation, serialized controller, durable-state parsing, and native transport wrapper.
-- `src/lib/ai`: AI provider registry, trusted-URL requests, summary/title generation and model discovery, saved settings/summary validation, automatic-candidate selection, OpenRouter PKCE sign-in, and the controller.
-- `src/lib/notes`: pure note validation, revision ordering, and serialized edits/imports.
-- `src/lib/icloud`: account-bound consent controller, archive schema/path validation, deterministic text ordering, and injectable reconciliation engine.
-- `src/storage`: separate Pocket/ChatGPT/transcription/iCloud-preference Keychain records, app settings, recording library, transcripts, notes, and shared snapshot publication.
-- `modules/pocket-wifi`: Swift hotspot/socket/decoder, OAuth relay, ChatGPT ID-token verifier, and wrapper.
-- `modules/pocket-transcription`: independent native disk-streamed HTTPS uploader; no recorder transport responsibilities.
-- `modules/pocket-icloud`: native iCloud availability/session handling, the iCloud Keychain recorder key shared with the Mac (`SyncedKey.swift`), document discovery, coordinated streaming/publication, path/hash policy, and synthetic Swift checks.
-- `mac/`: OpenPocket for Mac (Swift package). `Resources/install-pocket-mic.sh` ships in the TestFlight variant. `Tests/PocketMicChecks.sh` exercises its install payload in a temporary folder. `Tests/RecordingsChecks.swift` (times, folder titles), `Tests/HotkeyChecks.swift`, `AccountChecks.swift` (key derivation, pairing keys, MCP replies, loopback redirect) and `GestureChecks.swift` (per-app rules, presets, battery thresholds) run offline with the Command Line Tools (see `mac/README.md`). `Sources/OpenPocket/Pocket` (BLE, Keychain, iCloud Keychain key, Pocket sign-in and its loopback listener, lock hand-off, battery warnings), `Dictation` (audio devices and input switching, hotkey, MP3 → Pocket Mic, OpenWhispr history, Hex local-API control and history), `Gestures` (detector, location model, rules/actions, presets, feedback, calibration, offline tools), `Recordings` (read-only iCloud library: folder reading, parsing, change watcher, player; Hex transcription and this Mac's transcripts), `StatusMenu.swift` (menu-bar menu), `Views` (Theme tokens and components, one file per screen, the setup wizard in `OnboardingView`/`OnboardingSteps` with its Account step in `KeySetup`, `MicrophoneSettings`, `GesturePresetsView`, the isometric kernel `Isometric`/`IsoDrawing` and its scenes in `Illustrations`, snapshots); `Resources` (app icon, font + OFL, default location samples); `build-app.sh` (local or signed build), `release.sh` (Developer ID, notarized zip into ignored `mac/build/release`), `testflight.sh` (sandboxed variant to TestFlight), `xcode-export.sh` (shared archive/export helper), `OpenPocket-AppStore.entitlements`, `make-icon.swift` (regenerates `AppIcon.icns` from the iPhone icon).
-- `driver/`: Pocket Mic virtual audio device (`PocketMic.cpp`, `Info.plist`, `build.sh`, `install.sh`, `tests/`, vendored `third_party/libASPL`).
-- `cli/`: the earlier `pocket` Python CLI (`pyproject.toml`, `src/pocket`).
-- `README.md` and `mac/README.md` cover user setup and troubleshooting. `docs/images/` contains sample-data Mac snapshots (rendered with `--snapshot` from the built `.app`; `mac-setup.png` and `mac-pocket-mic.png` from the TestFlight variant) and a labeled iPhone illustration. `docs/development.md` covers iPhone builds, checks and hardware verification.
-- `docs/mac-release.md`: Mac release setup and steps for both distributions (TestFlight and the notarized zip), and what is still unverified.
-- `docs/testflight.md`: external beta submission status and operating notes. `docs/public-beta.md` and `docs/privacy.md` are the source copies of public GitHub Gist documents used by App Store Connect; publishing those files is separate from pushing this repository.
-- `docs/research`: dated source-backed provider comparisons; implementation truth stays in code and these agent notes.
-- `plugins`: durable Expo native configuration, iCloud container entitlements/Files visibility, and pod source patches.
-- `scripts`: release tooling (`testflight.sh`: TestFlight archive and upload with external-testing eligibility, saved per build under ignored `build/testflight/build-<number>`; `app-icon.swift`: renders `assets/images/icon.png` via `npm run icon`).
-- `tests`: synthetic protocol, cancellation, account, diagnostic, notes, and iCloud reconciliation/consent/import checks.
+## iPhone
 
-Keep files below roughly 500 lines. Generated native directories, dependencies, exports, and caches are ignored.
+- `src/app`: screens. A tab is a folder with `_layout.tsx` and `index.tsx`; pushed pages lie beside it.
+- `src/components`: what several screens share (`screen`, `sheet`, `action-button`, `icon`, `settings-parts`, `tab-stack`) and single settings rows. Folders per topic: `recordings`, `transcript`, `transcription` (its settings), `summary`, `export`.
+- `src/contexts`: owners of state that joins the rules with React: recorder (`pocket-context`, `recorder-service`, `shortcuts`), player, transcription, AI, notes, iCloud, export, shared deletions and corrections (`shared-records`), ChatGPT, theme.
+- `src/lib`: rules without React.
+  - `pocket`: protocol, connection, transfers, deletions, what counts as clutter, status texts.
+  - `transcription`: providers, engine, lines and times, corrections, importing other apps' text.
+  - `ai`, `export`, `notes`, `account`, `chatgpt`, `icloud` (the library), `audio` (loudness and pauses in MP3), `search.ts`.
+- `src/storage`: Keychain records and the indexes in `Documents`.
+- `modules/<name>`: native Swift with `ios/`, a typed `index.ts` and `tests/`. Files both apps use lie in `ios/Shared`.
+- `plugins`: lasting native configuration. `ios/` is generated.
+- `tests`: Node tests with made-up data.
+
+## Mac
+
+- `mac/Sources/OpenPocket`
+  - `Pocket`: Bluetooth, keys, sign-in, downloads, recording state, hand-off, battery and "Still recording?".
+  - `Recordings`: the library: reading, writing, search, edits, device notes, player, Hex transcripts, imports.
+  - `Dictation`: audio devices, hotkey, Pocket Mic, Hex, history.
+  - `Gestures`: detector, tapped side, rules, presets, calibration.
+  - `Connect`: the address for Claude, ChatGPT and other assistants, and what they can ask.
+  - `Export`: notes and Reminders.
+  - `Shared`: symlinks to `modules/*/ios/Shared`. A recursive search may skip them.
+  - `Views`: one file per screen or part, `Components`, `Theme`, the setup wizard, the drawings, snapshots.
+  - `AppModel`, `Settings`, `StatusMenu`, `Notifications`, `SystemSettings`, `Support`.
+- `mac/Tests`: all checks, run by `run.sh`. `PocketMicChecks.sh` tests the installer in a temporary folder.
+- `mac/Resources`: icon, font, tap samples, the installer and the extension for Claude.
+- `build-app.sh` (local build), `testflight.sh`, `release.sh`, `xcode-export.sh`, and an entitlements file per variant.
+
+## The rest
+
+- `driver`: Pocket Mic. `cli`: the earlier Python command. `scripts`: iPhone upload and app icon.
+- `README.md` and `mac/README.md` are for people who use the app. `docs/development.md`, `docs/library-format.md` and the module READMEs are for people who change it.
+- `docs/testflight.md` and `docs/mac-release.md`: how to release, the texts, the build tables.
+- `docs/public-beta.md` and `docs/privacy.md` are copied to a public Gist when a build goes to external testers, not before.
+- `docs/images`: `iphone-recording.png` is a real screen with sample data in a drawn frame. The Mac pictures come from `--snapshot` of a built app, the two setup pictures from the TestFlight variant.
+- `docs/research`: dated comparisons with sources.
+
+Generated folders, dependencies, build output and caches are ignored by Git and ESLint.

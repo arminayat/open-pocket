@@ -37,23 +37,31 @@ npm run test:wifi-native
 npm run test:chatgpt-native
 npm run test:transcription-native
 npm run test:icloud-native
+npm run test:recorder-native
+npm run test:export-native
+bash mac/Tests/run.sh
 ```
 
-The first command runs TypeScript, lint, Node tests and Expo dependency alignment. The Swift checks cover the stream decoder, OAuth callback relay, ID-token verification, upload handling and iCloud policies. They use synthetic inputs. An exported JavaScript bundle doesn’t establish that a signed device build works.
+The first command runs TypeScript, lint, Node tests and Expo dependency alignment. The Swift checks cover the stream decoder, OAuth callback relay, ID-token verification, upload handling, iCloud policies, the background recorder service and exported notes. The last command [checks the Mac app](../mac/README.md#checks-without-a-pocket), which shares some of that code, so run it after changing either side. All of them use synthetic inputs and a simulated Pocket. An exported JavaScript bundle doesn’t establish that a signed device build works.
 
 ## What to verify on hardware
 
-1. **Connection.** Follow [iPhone setup](../README.md#set-up-your-iphone). Verify the recorder accepts the key, lists files and reconnects with saved credentials offline. Try denied permissions, a competing Bluetooth connection and a cancelled sign-in.
-2. **Transfers.** Download a short recording, disconnect and play the local copy. Interrupt a transfer and verify no partial file appears. The [Wi-Fi module](../modules/pocket-wifi) needs a development entry point. Grant Local Network and hotspot access, keep the app open and compare the SHA-256 of both exported MP3s. Bluetooth and Wi-Fi copies are stored separately.
-3. **Optional providers.** Use authorized test audio and an account approved for any charges. Verify sign-in, model selection, transcription, summary generation and cancellation separately. Test automatic processing with a small known queue. Review [provider research](research/transcription-providers.md) and current provider terms before using real content.
-4. **iCloud.** Use signed builds with the same container and Apple Account. Enable sync on two iPhones, add a note and confirm playback and text on the second device. Edit offline on both, reconnect and check that both revisions remain. Test disabling sync, storage errors and account changes. A successful local check doesn’t confirm delivery to another device.
+1. **Connection.** Follow [iPhone setup](../README.md#set-up-your-iphone). Setup finds the Pocket by itself and opens **Recordings** once it’s connected. Verify the recorder accepts the key, lists files and reconnects with saved credentials offline. Open the app while it is fetching a recording in the background: it should go on, not start again. Try denied permissions, Bluetooth switched off, a competing Bluetooth connection and a cancelled sign-in.
+2. **Transfers.** Download a short recording, disconnect and play the local copy. Interrupt a transfer and verify no partial file appears. Start a recording during a transfer. The [Wi-Fi module](../modules/pocket-wifi) needs a development entry point. Grant Local Network and hotspot access, keep the app open and compare the SHA-256 of both exported MP3s. Bluetooth and Wi-Fi copies are stored separately.
+3. **Without the app.** Close the app, record something and check that it arrives. Do the same after iOS has ended the app and after a restart of the phone. Start and stop the Pocket with the control, Siri, Shortcuts and an Apple Watch, with the app closed and with the Pocket out of reach. A second start must never stop a running recording.
+4. **Sharing the Pocket.** Turn on **Share Pocket with my Mac** and check that both devices get their turn, that dictation on the Mac is never interrupted, and that a recording arrives once.
+5. **Deleting.** Delete a test recording and check that it disappears from the recorder at the next connection, and from a second device. Only use recordings nobody needs: this can’t be undone.
+6. **Optional providers.** Use authorized test audio and an account approved for any charges. Verify sign-in, model selection, transcription, summary generation and cancellation separately. Test automatic processing with a small known queue. Review [provider research](research/transcription-providers.md) and current provider terms before using real content.
+7. **iCloud.** Use signed builds with the same container and Apple Account. Enable sync on two devices, one of them a Mac, add a note and confirm playback and text on the second device. Edit offline on both, reconnect and check that both revisions remain. Test disabling sync, storage errors and account changes. A successful local check doesn’t confirm delivery to another device.
 
 ## Implementation notes
 
 - **Authentication.** Pocket OAuth uses a temporary loopback callback at `http://127.0.0.1:<port>/callback`. The app retains a candidate device credential until the recorder verifies it. A Pocket personal API key is used for account lookup. The recorder receives the device key. Firmware and account differences can affect verification.
 - **ChatGPT.** The [local-app sign-in flow](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) uses dynamic registration, PKCE, the loopback callback and native ID-token verification. Session credentials live in device-only Keychain. Saved registrations can be reused after sign-out.
 - **Transcription.** The [upload module](../modules/pocket-transcription) streams audio from disk. If a completed transcript fails to save locally, copy the text or use **Save transcript** before closing the app. A save-only retry doesn’t upload the file again.
-- **iCloud.** The [native module](../modules/pocket-icloud) coordinates reads and writes. The [archive format](../src/lib/icloud/archive.ts) groups recordings by day, then by time and optional AI title. Each folder contains `audio.mp3`, `recording.json` and available `transcript-<revision>`, `summary-<revision>` and `note-<revision>` files. JSON carries import data. TXT and Markdown files are readable exports. Audio identity comes from the checksum. Renaming a folder doesn’t create a new recording.
+- **iCloud.** The [native module](../modules/pocket-icloud) coordinates reads and writes. [The library format](library-format.md) describes the files and the rules that both apps follow.
+- **Background.** iOS starts the app for a Bluetooth event without running JavaScript. The [recorder module](../modules/pocket-recorder) therefore connects and downloads in Swift, and the app takes the finished files over when it opens. While the app is open, react-native-ble-plx holds the connection.
+- **Controls, Siri and Shortcuts.** [`plugins/with-controls.js`](../plugins/with-controls.js) adds the extension target. App Intents have to be compiled into the app target, too.
 - **Privacy.** Keep device keys, tokens and recordings out of logs. Review any exported report before sharing. See the [privacy notice](privacy.md).
 
 ## Releases
