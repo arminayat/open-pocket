@@ -47,7 +47,7 @@ enum Snapshots {
             } else {
                 model.dictation.applyPreview(listening: listening)
             }
-            let height: CGFloat = pane == .settings ? 2620 : pane == .gestureActions ? 1180 : pane == .gestures ? 940 : pane == .dictate && !listening ? 1000 : 860
+            let height: CGFloat = pane == .settings ? 2620 : pane == .gestureActions ? 1180 : pane == .gestures ? 940 : 860
             write(ShellView().environmentObject(model), width: 1280, height: height, name: name, to: dir)
         }
     }
@@ -133,28 +133,28 @@ enum Snapshots {
         model.settings.choose(app: .hex)
         model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: false, micInstalled: true)
         model.dictation.applyPreview(listening: false, hexState: .needsMicLab)
-        shoot("1c-dictate-in-the-way", height: 1100)
+        shoot("1c-dictate-in-the-way", height: 1000)
         // Everything the button can do, into one app, while Return isn't allowed yet.
         model.settings.dictatesInto = MacApp(bundleID: "com.apple.Notes", name: "Notes")
         (model.settings.pressAgainSends, model.settings.savesThoughts, model.settings.remindsOfThoughts) = (true, true, true)
         let unheard = KeptDictation(began: Date() - 90, seconds: 42, sound: Data([0]), title: "Hex didn’t hear your Pocket", why: "Update Hex, or quit it and open it again.")
         model.dictation.applyPreview(listening: false, kept: unheard)
-        shoot("1d-dictate-kept", height: 1240)
+        shoot("1d-dictate-kept", height: 1140)
         model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: true, micInstalled: true)
         model.dictation.applyPreview(listening: true, hexState: .ready)
         shoot("2b-listening-into-an-app")
         model.settings.dictatesInto = nil
         model.dictation.applyPreview(listening: false, hexState: .ready)
-        shoot("1g-dictate-hex", height: 1100)
+        shoot("1g-dictate-hex", height: 1000)
         (model.settings.pressAgainSends, model.settings.savesThoughts, model.settings.remindsOfThoughts) = (false, false, false)
 
         model.settings.choose(app: .find("openwhispr"))
         model.dictation.applyPreview(listening: false)
         model.settings.hexHintDismissed = false
-        shoot("1e-dictate-hex-hint", height: 1140)
+        shoot("1e-dictate-hex-hint", height: 1040)
         model.settings.hexHintDismissed = true
         model.settings.paused = true
-        shoot("1f-dictate-paused", height: 1040)
+        shoot("1f-dictate-paused")
         model.settings.paused = false
     }
 

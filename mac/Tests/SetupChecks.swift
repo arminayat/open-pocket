@@ -25,7 +25,7 @@ enum SetupChecks {
 
         // OpenWhispr used to be chosen from the start, and nothing was saved about it.
         forget()
-        History.record(start: Date(), end: Date())
+        defaults.set([[Date().timeIntervalSince1970, Date().timeIntervalSince1970]], forKey: "dictations")
         check(SettingsStore().app.id == "openwhispr" && SettingsStore().shortcut == .openWhispr, "whoever dictated with it goes on")
         defaults.set("superwhisper", forKey: "dictationApp")
         check(SettingsStore().app.id == "superwhisper" && SettingsStore().shortcut == .openWhispr, "with the hotkey that was used")

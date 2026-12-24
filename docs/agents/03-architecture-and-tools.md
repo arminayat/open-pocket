@@ -56,7 +56,7 @@ The container is `iCloud.com.nestorcodecrafters.openpocket`. iOS reports it as `
 ## Mac
 
 - **Variants:** `APP_STORE=1 mac/build-app.sh` sets `Distribution.appStore`: sandbox, iPhone bundle ID, shared library, no shell commands, no installer. [Releasing](../mac-release.md) lists entitlements and differences.
-- **Home folder:** in the sandbox `homeDirectoryForCurrentUser` is the container. Use `userHome` (from `getpwuid`) for Hex and OpenWhispr.
+- **Home folder:** in the sandbox `homeDirectoryForCurrentUser` is the container. Use `userHome` (from `getpwuid`) for Hex's folder.
 - **Sign-in** (`PocketAccount`, `LoopbackCallback`) mirrors `src/lib/account`: only Pocket's two hosts, PKCE, a one-time listener, `get_account_info`, then the key from the account ID. `AppModel.candidate` holds a key until the Pocket accepts it.
 - **Keys:** Keychain service `heypocket`, shared with the CLI; the synced copy (`SyncedKey`) needs the shared App ID, so only TestFlight and iPhone builds have it.
 - **Hex** (`HexControl`, `HexTranscriber`, `HexQueue`): `local-api.json` in Hex's folder has port and token. `/control` speaks wire version 6; `settings-set` takes every value as a string. Dictation needs Hex's lab `dictation-mic`; a press opens a closed Hex. Stopping a dictation that Hex had ended itself answers `done` with `changed: false`. Transcription sends WAV pieces of up to 30 seconds cut at pauses. A person's click opens Hex when it is closed; the automatic switch only shows "Open Hex", tries a failed recording again after an hour, and leaves to another transcribing device what that one fetched. A new transcript replaces only the version there was when the person asked, and never words with nothing.

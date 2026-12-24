@@ -297,7 +297,6 @@ final class DictationController: ObservableObject {
     private func close(_ d: Dictation, _ failure: Failure?) {
         d.close(isTyped: failure == nil)
         if let failure { return keep(d, failure, isNews: true) }
-        History.record(start: d.began, end: d.ended ?? hooks.now())
         if d.isComplete, !d.isCut { onTyped(d.name) }
         if !d.isComplete, !hooks.isReleased() {
             tell("Not typing any more", "The connection to your Pocket broke off. It keeps the rest as a recording. Press its button to stop.")

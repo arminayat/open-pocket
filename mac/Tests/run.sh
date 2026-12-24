@@ -7,5 +7,5 @@ mkdir -p build/checks-cache
 sources=()
 while IFS= read -r file; do sources+=("$file"); done < <(find -L Sources/OpenPocket -name '*.swift' ! -name OpenPocketApp.swift)
 xcrun swiftc -parse-as-library -module-name OpenPocket -target "$(uname -m)-apple-macosx14.0" -j6 -module-cache-path build/checks-cache \
-  "${sources[@]}" ../modules/pocket-recorder/tests/FakePocket.swift Tests/*.swift -lsqlite3 -o build/checks
+  "${sources[@]}" ../modules/pocket-recorder/tests/FakePocket.swift Tests/*.swift -o build/checks
 build/checks "$@"

@@ -85,7 +85,7 @@ One text for both platforms, at most 4,000 characters. App Store Connect still h
 > - Claude and ChatGPT: off until turned on. The app then answers apps on the same Mac at 127.0.0.1 (network server entitlement), read only, at an address with a secret. It can't be reached from the network. "Add to Claude" opens an extension file in the Claude app, which asks before installing it.
 > - Pocket Mic is an optional audio driver, used only for dictation. The app is sandboxed and never installs it: Setup shows a command the person can run in Terminal, which opens our signed installer, and macOS asks for administrator approval.
 > - Dictation works with the person's own dictation app. Accessibility is asked for only to press its hotkey, the media keys the person chooses and, if turned on, Return after a dictation. The app does not read the screen.
-> - Read-only access to the folders of Hex and OpenWhispr shows recent dictations. Hex is asked over its local API on 127.0.0.1 to dictate or to transcribe a recording on the Mac.
+> - Hex is asked over its local API on 127.0.0.1 to dictate or to transcribe a recording on the Mac. Read-only access to its folder is for the address of that API, and for seeing whether a dictated text has arrived before Return is pressed.
 > - Notifications are optional: low battery, a recording that has been running for long, and a dictation that wasn't typed.
 
 ## Builds

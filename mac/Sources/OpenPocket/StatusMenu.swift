@@ -31,12 +31,6 @@ enum StatusMenu {
         case .writing: menu.addItem(label("Hex is writing down what wasn’t typed…"))
         case .copied, nil: break
         }
-        if let text = lastDictation(model) {
-            menu.addItem(item("Copy last dictation", symbol: "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-            })
-        }
         if let recordings = recordingsItem(model, show: show) { menu.addItem(recordings) }
 
         menu.addItem(.separator())
@@ -61,13 +55,6 @@ enum StatusMenu {
         let quit = NSMenuItem(title: "Quit Open Pocket", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
         return menu
-    }
-
-    /// The newest dictation's text, when OpenWhispr or Hex kept it.
-    private static func lastDictation(_ model: AppModel) -> String? {
-        let source = model.settings.app.history
-        guard source != .none else { return nil }
-        return History.recent(limit: 1, source: source).first?.text
     }
 
     /// Where the text goes, to change on the way.

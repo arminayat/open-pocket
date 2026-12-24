@@ -76,10 +76,15 @@ final class SettingsStore: ObservableObject {
 
     var app: DictationApp { DictationApp.find(appID) }
 
+    /// When the dictations began that builds up to 24 December 2026 noted. Which recordings were dictations is known by name since then.
+    static var earlierDictations: [Date] {
+        (UserDefaults.standard.array(forKey: "dictations") as? [[Double]] ?? []).compactMap { $0.first.map(Date.init(timeIntervalSince1970:)) }
+    }
+
     init() {
         let d = UserDefaults.standard
         // OpenWhispr and its hotkey used to be there from the start. Whoever dictated or set a hotkey that way keeps them.
-        let savedShortcut = d.data(forKey: "shortcut"), usedDefaults = savedShortcut != nil || !History.starts.isEmpty
+        let savedShortcut = d.data(forKey: "shortcut"), usedDefaults = savedShortcut != nil || !Self.earlierDictations.isEmpty
         appID = d.string(forKey: "dictationApp") ?? (usedDefaults ? "openwhispr" : DictationApp.none.id)
         style = HotkeyStyle(rawValue: d.string(forKey: "hotkeyStyle") ?? "") ?? .toggle
         reduceBoom = d.object(forKey: "reduceBoom") as? Bool ?? true

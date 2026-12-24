@@ -10,7 +10,7 @@ For maintainers. The Mac app ships two ways, from the same code:
 | Pocket Mic | [One Terminal command, or a prompt for a coding agent](../mac/README.md#install-pocket-mic), then approve the macOS dialog | Installed by the app with an administrator prompt |
 | Shell-command gestures | Not offered | Yes |
 | Run a Shortcut | `shortcuts://run-shortcut` (opens Shortcuts) | `/usr/bin/shortcuts run` |
-| OpenWhispr and Hex | Read through a read-only sandbox exception | Read directly |
+| Hex's folder | Read through a read-only sandbox exception | Read directly |
 | Pocket key | The app's Keychain item, shared through iCloud Keychain | Shared with the `pocket` CLI |
 | Recordings | The library in iCloud Drive, shared with the iPhone | A library of its own on this Mac |
 
@@ -31,7 +31,7 @@ condition (`Distribution.appStore` in code), set by `APP_STORE=1 mac/build-app.s
 | iCloud container `iCloud.com.nestorcodecrafters.openpocket`, `CloudDocuments`, `Production` | The library in iCloud Drive |
 | Network client | Sign in to Pocket, and Hex's local API |
 | Network server | The browser's sign-in answer and the address for Claude, ChatGPT and other assistants, both on `127.0.0.1` |
-| Read-only exceptions for `Application Support/open-whispr/` and `hex/` | Recent dictations, and Hex's `local-api.json` |
+| Read-only exception for `Application Support/hex/` | Hex's `local-api.json`, and whether a dictated text has arrived before Return is pressed |
 | User-selected files, app-scoped bookmarks | The folder a person chooses for exported notes, also after a restart |
 | Calendars | Reminders. The sandbox has no entitlement of its own for them |
 
@@ -83,6 +83,7 @@ For the internal group. The text for external testers is below; add the dictatio
 > - Save a thought: press twice quickly, talk after the tick, press. It should appear under Recordings with its text.
 > - Types into: choose one app, bring another one to the front, and dictate.
 > - If something isn't typed, a notification says why. Try Copy the text there.
+> - Recent dictations and Copy last dictation are gone, because Hex has both.
 > Don't press three times in a row and hold: that resets a Pocket.
 
 ### What to test, first build with the shared library

@@ -9,7 +9,21 @@ enum HexChecks {
     /// What the stand-in does next; nil keeps it busy.
     static var answer: Result<String, Error>?
 
+    /// Before Return is pressed, a text of this dictation has to be there. Hex types into some apps without the clipboard.
+    private static func typed() {
+        let stopped = Date(timeIntervalSince1970: 1_798_000_000)
+        func history(_ entries: (after: Double, text: String)...) -> Data {
+            let list = entries.map { ["timestamp_ms": (stopped.timeIntervalSince1970 + $0.after) * 1000, "final_text": $0.text] as [String: Any] }
+            return (try? JSONSerialization.data(withJSONObject: ["entries": list])) ?? Data()
+        }
+        check(HexControl.hasText(in: history((-60, "One before."), (0.4, "This one.")), since: stopped))
+        check(!HexControl.hasText(in: history((-60, "One before.")), since: stopped), "an earlier one doesn't count")
+        check(!HexControl.hasText(in: history((0.4, "")), since: stopped) && !HexControl.hasText(in: history(), since: stopped), "without words")
+        check(!HexControl.hasText(in: Data("no history".utf8), since: stopped), "a file it can't read")
+    }
+
     static func run() async throws {
+        typed()
         let day = 86_400.0, stamps = ["20261222090000", "20261222080000", "20261221080000", "20261220080000"]
         recordings = stamps.enumerated().map { index, stamp in
             var r = LibraryRecording(manifest: RecordingsChecks.manifest(stamp, sha: String(repeating: "\(index)", count: 64)))

@@ -254,7 +254,7 @@ final class RecordingsModel {
 
     /// Recordings that began together with a dictation from before that.
     private static func dictations(in files: [RecorderFile]) -> [String] {
-        let starts = History.starts.filter { $0 < markedSince }
+        let starts = SettingsStore.earlierDictations.filter { $0 < markedSince }
         return files.filter { file in
             guard let begin = PocketWire.start(of: file.stamp) else { return false }
             return starts.contains { abs($0.timeIntervalSince(begin)) < 5 }

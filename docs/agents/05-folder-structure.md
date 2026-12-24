@@ -19,7 +19,7 @@
 - `mac/Sources/OpenPocket`
   - `Pocket`: Bluetooth, keys, sign-in, downloads, recording state, hand-off, battery and "Still recording?".
   - `Recordings`: the library: reading, writing, search, edits, device notes, player, Hex transcripts, imports, thoughts.
-  - `Dictation`: one dictation and its controller, how each app is told to listen, the sound's way (MP3, queue, device), audio devices, hotkey, Pocket Mic, Hex, history.
+  - `Dictation`: one dictation and its controller, how each app is told to listen, the sound's way (MP3, queue, device), audio devices, hotkey, Pocket Mic, Hex.
   - `Gestures`: detector, tapped side, rules, presets, calibration.
   - `Connect`: the address for Claude, ChatGPT and other assistants, and what they can ask.
   - `Export`: notes and Reminders.

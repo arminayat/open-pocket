@@ -7,8 +7,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "OpenPocket",
-            path: "Sources/OpenPocket",
-            linkerSettings: [.linkedLibrary("sqlite3")]
+            path: "Sources/OpenPocket"
         ),
     ]
 )

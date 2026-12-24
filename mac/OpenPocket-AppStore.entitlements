@@ -13,11 +13,10 @@
 	<true/>
 	<key>com.apple.security.network.server</key>
 	<true/>
-	<!-- Recent dictations read OpenWhispr's and Hex's history, read only. Hex's folder also holds
-	     local-api.json, the port and token of Hex's local API that starts and stops a dictation. -->
+	<!-- Hex's folder, read only: local-api.json has the port and token of Hex's local API, which starts and stops a
+	     dictation. For sending, its history shows whether the text has arrived. -->
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
 	<array>
-		<string>/Library/Application Support/open-whispr/</string>
 		<string>/Library/Application Support/hex/</string>
 	</array>
 	<!-- Notes go to a folder the person chose, such as an Obsidian vault, also after a restart. Transcripts can be chosen as files. -->

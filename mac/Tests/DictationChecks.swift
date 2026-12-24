@@ -26,7 +26,7 @@ enum DictationChecks {
         await until("then it types") { desk.phase == .idle }
         check(desk.log == ["start", "stop", "typed 1", "release"], "\(desk.log)")
         check(desk.device.taken == desk.spoken, "every bit of sound got there: \(desk.device.taken) of \(desk.spoken)")
-        check(History.starts.count == 1 && desk.dictation.notice == nil && desk.dictation.kept == nil)
+        check(desk.dictation.notice == nil && desk.dictation.kept == nil)
 
         // It takes its time, longer than the person talks.
         desk.log = []
@@ -198,7 +198,7 @@ enum DictationChecks {
             desk.clock += 5
             desk.dictation.handle(event: "DISCONNECTED")
             await until("what came is typed") { desk.phase == .idle }
-            check(desk.log == ["start", "stop", "release"] && History.starts.count > 0, "and the recording stays: \(desk.log)")
+            check(desk.log == ["start", "stop", "release"], "and the recording stays: \(desk.log)")
             check(desk.news == (isReleased ? [] : ["Not typing any more"]))
         }
 

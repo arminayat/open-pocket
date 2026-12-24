@@ -96,7 +96,7 @@ The first line should start with `d` for directory. The second command should id
 
 Open Pocket also switches back when it quits. After a crash, it switches back the next time it opens.
 
-If something dictation needs is missing, such as the hotkey, the Pocket’s button makes a recording instead. A notification says so, and the **Dictate** page says what to do. **Pause dictation** does the same on purpose. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
+If something dictation needs is missing, such as the hotkey, the Pocket’s button makes a recording instead. A notification says so, and the **Dictate** page says what to do. **Pause dictation** does the same on purpose. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. What you dictated earlier is in your dictation app’s own history.
 
 ### When nothing was typed
 
@@ -152,7 +152,6 @@ Click the menu-bar icon to open the window. Right-click it for these items.
 - The recorder’s status, and its battery level when low.
 - **Start recording** or **Stop recording** on the Pocket, and **Get n recordings** when some are waiting on it.
 - **Copy what wasn’t typed**, when a dictation didn’t reach your dictation app and Hex is installed.
-- **Copy last dictation**, when your dictation app is OpenWhispr or Hex.
 - **Recent recordings** lists the five newest.
 - **Gestures**, and **Pause dictation** and **Types into** if you dictate.
 - **Release Pocket for iPhone** or **Connect to Pocket**.

@@ -30,7 +30,7 @@ enum HexApp {
 /// 127.0.0.1 with the bearer token from Hex's owner-only `local-api.json` (wire format version 6,
 /// github.com/anomalyco/hex docs/cli.md). Open Pocket asks Hex to dictate from Pocket Mic for that
 /// one dictation (`mic`, Labs › Pick the microphone from the CLI), so Hex's saved microphone and the
-/// system default input stay as they are, and no key is pressed. History is only read.
+/// system default input stay as they are, and no key is pressed.
 enum HexControl {
     enum State: Equatable {
         case notInstalled
@@ -190,20 +190,20 @@ enum HexControl {
         return URLSession(configuration: config)
     }()
 
-    // MARK: - History
+    // MARK: - Has it typed?
 
-    /// The first text Hex saved to `history.json` in that time. It does so when it is done with a dictation.
-    static func text(from: Date, to: Date) -> String? {
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent("history.json")),
-              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let entries = root["entries"] as? [[String: Any]] else { return nil }
-        return entries
-            .compactMap { e -> (Double, String)? in
-                guard let t = (e["timestamp_ms"] as? NSNumber)?.doubleValue,
-                      t >= from.timeIntervalSince1970 * 1000, t <= to.timeIntervalSince1970 * 1000,
-                      let text = e["final_text"] as? String, !text.isEmpty else { return nil }
-                return (t, text)
-            }
-            .min { $0.0 < $1.0 }?.1
+    /// Whether Hex saved a text in its history since then, which it does when it is done with a dictation. What the text is
+    /// doesn't leave this function: a history of dictations is Hex's business.
+    static func hasText(since: Date) -> Bool {
+        guard let history = try? Data(contentsOf: folder.appendingPathComponent("history.json")) else { return false }
+        return hasText(in: history, since: since)
+    }
+
+    static func hasText(in history: Data, since: Date) -> Bool {
+        let root = (try? JSONSerialization.jsonObject(with: history)) as? [String: Any]
+        return (root?["entries"] as? [[String: Any]] ?? []).contains { entry in
+            guard let time = (entry["timestamp_ms"] as? NSNumber)?.doubleValue, let text = entry["final_text"] as? String else { return false }
+            return time >= since.timeIntervalSince1970 * 1000 && !text.isEmpty
+        }
     }
 }

@@ -52,7 +52,7 @@ final class HexDriver: DictationDriver {
         }
         // Without words Hex pastes nothing. Into some apps it types instead of pasting, and then only its history shows it.
         for _ in 0..<10 {
-            if NSPasteboard.general.changeCount != clipboard || HexControl.text(from: stopped, to: Date()) != nil { return true }
+            if NSPasteboard.general.changeCount != clipboard || HexControl.hasText(since: stopped) { return true }
             await sleep(ms: 100)
         }
         return false

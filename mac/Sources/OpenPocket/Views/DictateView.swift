@@ -2,7 +2,6 @@ import SwiftUI
 
 struct DictateView: View {
     @EnvironmentObject private var model: AppModel
-    @StateObject private var recentBox = Box<[DictationEntry]>([])
 
     private var listening: Bool { model.dictation.phase != .idle }
     private var appName: String { model.settings.app.called }
@@ -26,7 +25,6 @@ struct DictateView: View {
                       text: "Press its button and talk, and the words appear where your cursor is. This takes a virtual microphone and a dictation app, such as Hex, which is free. Until then, the button makes recordings.") {
                     Button("Set up dictation") { model.setUpDictation() }.buttonStyle(PrimaryButtonStyle()).padding(.top, 8)
                 }
-                if !recentBox.value.isEmpty { recentSection }
             } else {
                 HStack(alignment: .top, spacing: 16) {
                     recorderCard.frame(minWidth: 340, maxHeight: .infinity, alignment: .top)
@@ -36,12 +34,7 @@ struct DictateView: View {
                 if !model.settings.app.viaHex, !model.settings.hexHintDismissed, HexApp.url != nil { HexHint() }
                 pressPanel
                 if !model.settings.paused { ButtonGuide(reminders: model.recordings.reminders) }
-                recentSection
             }
-        }
-        .onAppear(perform: reload)
-        .onChange(of: model.dictation.phase) { _, phase in
-            if phase == .idle { DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: reload) }
         }
     }
 
@@ -63,10 +56,6 @@ struct DictateView: View {
         case .idle:
             return "Press your Pocket’s button, talk, press again. \(appName.startingSentence) types it \(model.settings.dictatesInto.map { "into \($0.name)" } ?? "where your cursor is")."
         }
-    }
-
-    private func reload() {
-        recentBox.value = History.recent(source: model.settings.app.history)
     }
 
     // MARK: Ready
@@ -157,36 +146,6 @@ struct DictateView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16).fill(Palette.illustrationBg))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.border))
-    }
-
-    private var recentSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Recent dictations")
-            if recentBox.value.isEmpty {
-                Card { Text("Nothing yet. Your Pocket dictations show up here.").font(.system(size: 14)).foregroundStyle(Palette.muted) }
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(Array(recentBox.value.enumerated()), id: \.element.id) { i, entry in
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            Text(entry.text ?? "Dictation").font(.system(size: 14))
-                                .foregroundStyle(entry.text == nil ? Palette.muted : Palette.ink)
-                                .lineLimit(2)
-                            Spacer()
-                            Text("\(entry.date.formatted(date: .omitted, time: .shortened)) · \(String(format: "%.1f s", entry.seconds))")
-                                .font(.system(size: 13)).foregroundStyle(Palette.muted).monospacedDigit()
-                        }
-                        .padding(.horizontal, 16).padding(.vertical, 12)
-                        if i < recentBox.value.count - 1 { Rectangle().fill(Palette.divider).frame(height: 1) }
-                    }
-                }
-                .background(RoundedRectangle(cornerRadius: 14).fill(Palette.background))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.border))
-                Text(model.settings.appID == "openwhispr" || model.settings.app.viaHex
-                     ? "From \(model.settings.app.name)’s history. Other dictation apps show time and length only."
-                     : "Time and length only. Text comes from OpenWhispr’s or Hex’s history when you use one of them.")
-                    .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-            }
-        }
     }
 
     // MARK: Listening
