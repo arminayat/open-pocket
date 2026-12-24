@@ -10,6 +10,10 @@ final class FakeLink: RecorderLink {
   var isTaken = false
   /// iOS connects at once although nobody has the recorder.
   var isHasty = false
+  /// How long iOS keeps the link after its last user.
+  var linger = Duration.zero
+  /// How long a connection takes until it can be used.
+  var lookup = Duration.zero
   var isNear = true
   /// Why there is no way to the recorder at all.
   var fault: PocketFault?
@@ -19,12 +23,14 @@ final class FakeLink: RecorderLink {
   var second: Duration?
   var opened: [Int] = []
   var closed = 0
-  var isConnected: Bool { session?.isOpen == true }
+  var isConnected: Bool { session?.isOpen == true || isLookingUp }
   /// iOS has a request for a connection.
   var isWaiting: Bool { waiting != nil }
   private var session: PocketSession?
   private var waiting: CheckedContinuation<Void, Error>?
   private var alarm: Task<Void, Never>?
+  private var lastUse: ContinuousClock.Instant?
+  private var isLookingUp = false
 
   init(_ pocket: FakePocket) { self.pocket = pocket }
 
@@ -33,7 +39,8 @@ final class FakeLink: RecorderLink {
     if let fault { throw fault }
     if let session, session.isOpen { return (session, true) }
     // While anything on the iPhone is connected, iOS connects at once, whatever the delay.
-    let joined = appHolds || isTaken
+    let isLeftOver = lastUse.map { .now - $0 < linger } ?? false
+    let joined = appHolds || isTaken || isLeftOver
     if !joined, !isNear || seconds > 0 && !isHasty {
       if isNear, let second {
         alarm = Task {
@@ -43,7 +50,14 @@ final class FakeLink: RecorderLink {
       }
       try await withCheckedThrowingContinuation { waiting = $0 }
     }
-    if isTaken { pocket.isSignedIn = true }
+    if lookup > .zero {
+      let before = closed
+      isLookingUp = true
+      try await Task.sleep(for: lookup)
+      isLookingUp = false
+      guard closed == before else { throw PocketFault.disconnected }
+    }
+    if isTaken || isLeftOver { pocket.isSignedIn = true }
     let new = PocketSession(step: step, send: { [pocket] in pocket.receive($0) }, listen: { _ in })
     session = new
     pocket.session = new
@@ -54,8 +68,9 @@ final class FakeLink: RecorderLink {
     alarm?.cancel()
     waiting?.resume(throwing: PocketFault.disconnected)
     waiting = nil
+    if isConnected { lastUse = .now }
     session?.closed()
-    session = nil
+    (session, pocket.session) = (nil, nil)
     if !appHolds { pocket.isSignedIn = false }
   }
   /// The app ends its own connection.
@@ -65,7 +80,7 @@ final class FakeLink: RecorderLink {
   /// A connection breaks off while iOS is making it.
   func breakOff() { alarm?.cancel(); waiting?.resume(throwing: PocketFault.disconnected); waiting = nil }
   /// It goes out of reach.
-  func leave(_ service: RecorderService) { isNear = false; pocket.isSignedIn = false; session?.closed(); session = nil; service.lost() }
+  func leave(_ service: RecorderService) { isNear = false; pocket.isSignedIn = false; session?.closed(); (session, pocket.session) = (nil, nil); service.lost() }
 }
 
 @MainActor

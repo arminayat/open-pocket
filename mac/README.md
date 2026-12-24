@@ -106,7 +106,7 @@ Hex can also [transcribe your recordings](#transcripts). Dictation always goes f
 
 ## Gestures
 
-Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, then tap twice for play/pause or three times for the next track. **Pocket keeps a recording while gestures are on.** Turn them off when you finish. If it is recording already, gestures wait until that recording ends.
+Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, then tap twice for play/pause or three times for the next track. **Pocket keeps a recording while gestures are on.** Turn them off when you finish. If you are recording already, gestures wait until that recording ends. One exception: if you quit Open Pocket and open it again during a recording, it can’t tell who started that. Gestures then listen to it, and turning them off ends it.
 
 ![Gestures showing a tap location, confidence and the resulting action](../docs/images/mac-gestures.png)
 
@@ -120,7 +120,7 @@ Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, the
 
 ## Share the Pocket with your iPhone
 
-Pocket connects to one device at a time. If both your iPhone and this Mac should get recordings, turn on **Settings → Share Pocket with my Mac** in Open Pocket on the iPhone. The iPhone then looks for new recordings about every 15 minutes and lets go again.
+Pocket connects to one device at a time. If both your iPhone and this Mac should get recordings, turn on **Settings → Share Pocket with my Mac** in Open Pocket on the iPhone. The iPhone then looks for new recordings about every 15 minutes and lets go again. If the Mac doesn’t get the Pocket, close Pocket’s own app on the iPhone, then open Open Pocket there and leave it again.
 
 To use the Pocket with Open Pocket on iPhone, right-click the menu-bar icon and choose **Release Pocket for iPhone**. Then reconnect on the iPhone with **Settings → ⋯ → Reconnect**. **Settings → Recorder** and the recorder card’s **⋯** menu have the same button. The Mac leaves the recorder alone until you choose **Connect to Pocket**.
 

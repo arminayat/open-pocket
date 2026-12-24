@@ -80,7 +80,9 @@ enum HandoverChecks {
     async let taken: Void = takenRecorder()
     async let occupied: Void = occupiedRecorder()
     async let hasty: Void = hastyPhone()
-    _ = try await (commands, quiet, trouble, deletions, lists, goodbye, taken, occupied, hasty)
+    async let left: Void = leftOverLink()
+    async let press: Void = pressWhileLeaving()
+    _ = try await (commands, quiet, trouble, deletions, lists, goodbye, taken, occupied, hasty, left, press)
   }
 
   /// A control was pressed, then the app opened.
@@ -254,16 +256,27 @@ enum HandoverChecks {
     check(!bench.wasStranded, "and iOS could always bring the app back")
     // Something happens while it still asks iOS to wait.
     bench.service.resume()
-    await until("asks again") { bench.link.opened.count == 17 }
-    let sooner = bench.add("20261223130000")
-    bench.pocket.say("STO")
-    await until("a recording that ends then arrives too") { bench.arrived.last == sooner.id }
-    await until("asks once more") { bench.link.opened.count == 20 }
+    await until("asks again, and pauses in between") { bench.link.opened.count == 17 && !bench.link.isConnected }
     try await bench.service.perform(.start)
-    check(bench.link.opened.count == 20 && bench.pocket.recording != nil, "a control doesn't wait for that")
+    check(bench.link.opened.count == 18 && bench.link.opened.last == 0 && bench.pocket.recording != nil, "a control doesn't wait for that")
+    let sooner = bench.add("20261223130000")
     try await bench.service.perform(.stop)
-    await until("and again") { bench.link.opened.count == 23 }
-    check(await bench.service.pause() && bench.link.opened.count == 23, "nor does the app")
+    await until("its recording arrives, and it asks once more") { bench.arrived.last == sooner.id && bench.link.opened.count == 21 && !bench.link.isConnected }
+    check(await bench.service.pause() == false && bench.link.opened.count == 21, "the app doesn't wait for that either, and connects itself")
+    try await Task.sleep(for: .milliseconds(300))
+    check(bench.link.opened.count == 21 && !bench.link.isConnected && !bench.isAwake, "without the service in its way")
+    // It takes two seconds until a connection can be used, so all of this takes longer than iOS is patient with one request.
+    let slow = Bench()
+    defer { slow.close() }
+    try slow.setUp(shares: true)
+    (slow.link.isTaken, slow.link.lookup) = (true, .milliseconds(80))
+    slow.service.resume()
+    await until("a slow connection changes nothing") { slow.link.opened.count == 5 && slow.link.isConnected && !slow.isAwake }
+    check(!slow.wasStranded, "and iOS could always bring the app back")
+    _ = await slow.service.pause()
+    slow.service.resume()
+    await until("is about to wait on its connection") { slow.link.opened.count == 10 && slow.link.isConnected }
+    check(await slow.service.pause() && slow.link.isConnected, "an app opened at that moment can join")
     // A quarter of an hour, at a millisecond a second.
     let later = Bench(second: .milliseconds(1))
     defer { later.close() }
@@ -276,17 +289,22 @@ enum HandoverChecks {
 
   /// Another app on this iPhone has the recorder and keeps it so busy that it doesn't answer.
   static func occupiedRecorder() async throws {
-    let bench = Bench(second: .milliseconds(4))
-    defer { bench.close() }
-    try bench.setUp()
-    bench.link.isTaken = true
-    bench.pocket.silent = ["STE"]
-    bench.service.resume()
-    await until("is asked four times, then left alone on an open connection") { bench.link.opened == [0, 0, 0, 0, 300, 300, 300, 300] && bench.link.isConnected && !bench.isAwake }
-    bench.pocket.silent = []
-    // Five minutes, at four milliseconds a second.
-    await until("and asked again later") { bench.pocket.commands.contains("LIST_DIRS") && !bench.isAwake }
-    check(bench.link.opened.count == 8 && bench.link.isConnected && !bench.wasStranded, "on the same one")
+    // Also when it was recording the last time anyone knew.
+    for state in [RecordingState.idle, .recording(since: nil)] {
+      let bench = Bench(second: .milliseconds(4))
+      defer { bench.close() }
+      try bench.setUp()
+      bench.link.isTaken = true
+      bench.pocket.silent = ["STE"]
+      bench.service.note(state)
+      bench.service.resume()
+      await until("is asked four times, then left alone on an open connection") { bench.link.opened == [0, 0, 0, 0, 300, 300, 300, 300] && bench.link.isConnected && !bench.isAwake }
+      bench.pocket.silent = []
+      // Five minutes, at four milliseconds a second.
+      await until("and asked again later") { bench.pocket.commands.contains("LIST_DIRS") && !bench.isAwake }
+      check(bench.link.opened.count == 8 && bench.link.isConnected && !bench.wasStranded, "on the same one")
+      check(bench.service.state == .idle, "then it's clear that nothing records")
+    }
 
     // The service can't get to the recorder over the app's connection.
     let broken = Bench()
@@ -328,6 +346,50 @@ enum HandoverChecks {
     sudden.link.isNear = true
     await until("a connection lost then is made again") { sudden.pocket.commands.filter { $0 == "LIST_DIRS" }.count == 2 }
     check(!sudden.wasStranded, "and iOS could always bring the app back")
+  }
+
+  /// Shared with a Mac. iOS keeps the link a little longer than its last user, and a request made in that time joins it.
+  static func leftOverLink() async throws {
+    let away = RecorderService.awaySeconds
+    let bench = Bench()
+    defer { bench.close() }
+    try bench.setUp(shares: true)
+    // A second and a half.
+    bench.link.linger = .milliseconds(60)
+    bench.service.resume()
+    await until("asks again until that link is gone, then iOS waits") { bench.link.opened == [0, away, away, away] && bench.link.isWaiting && !bench.isAwake }
+    check(!bench.link.isConnected && !bench.wasStranded, "so the Mac can have the recorder")
+  }
+
+  /// Shared with a Mac. A recording starts just after the app was left; its own connection, which is ending, still hears that.
+  static func pressWhileLeaving() async throws {
+    let away = RecorderService.awaySeconds
+    let bench = Bench()
+    defer { bench.close() }
+    try bench.setUp(shares: true)
+    bench.link.appHolds = true
+    bench.pocket.isSignedIn = true
+    bench.goodbye = .milliseconds(100)
+    bench.service.resume()
+    await until("hangs up") { bench.link.opened == [0, away, away] && !bench.link.isConnected }
+    bench.pocket.recording = "20261223130500"
+    bench.service.note(.recording(since: nil))
+    await until("stays until it ends") { bench.link.opened == [0, away, away, 0] && bench.link.isConnected && !bench.isAwake }
+    let file = bench.add("20261223130500")
+    bench.pocket.recording = nil
+    bench.pocket.say("STO")
+    await until("fetches it, and iOS waits") { bench.arrived == [file.id] && bench.link.isWaiting && !bench.isAwake }
+    check(bench.service.state == .idle && !bench.wasStranded, "with nothing left on the screen")
+    // The app, which still runs, has something else for the service.
+    let asked = bench.link.opened.count
+    bench.link.isTaken = true
+    bench.link.breakOff()
+    await until("looks, and hangs up again") { bench.link.opened.count == asked + 3 && !bench.link.isConnected }
+    var setup = bench.service.store.setup!
+    setup.deletions = [file.id]
+    try bench.service.apply(setup)
+    await until("a deletion doesn't wait") { !bench.pocket.files.contains(file) }
+    check(bench.link.opened[asked...].prefix(4) == [0, away, away, 0] && !bench.wasStranded, "for the next look")
   }
 
   /// Deleting was never tried on a real recorder.

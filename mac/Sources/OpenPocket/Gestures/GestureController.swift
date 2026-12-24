@@ -52,7 +52,7 @@ final class GestureController: ObservableObject {
     /// The Pocket was asked to record.
     private var starting = false
     /// The recording that runs is the person's: taps mean nothing then, and gestures never end it. Remembered over a new
-    /// link, after which `ble.recorder` no longer knows how the recording began.
+    /// link, after which `ble.recorder` no longer knows how the recording began. After the app was quit nobody knows.
     private var isTheirs = false
     /// Last switch position we saw. The Pocket repeats MCU&REC&<pos> before every
     /// MCU&STA, so only a real change to call mode may start gestures.
@@ -120,7 +120,8 @@ final class GestureController: ObservableObject {
                 status = .needsCallMode
             }
         } else if event.hasPrefix("MCU&STE&") {
-            guard starting, !event.hasSuffix("&0") else { return }
+            guard !event.hasSuffix("&0") else { isTheirs = false; return }
+            guard starting else { return }
             starting = false
             guard !isTheirs else { status = .waiting; return }
             streaming = true                       // one from before this connection: just listen
@@ -149,6 +150,9 @@ final class GestureController: ObservableObject {
             streaming = false
             status = enabled ? .paused : .off
         } else if event == "DISCONNECTED" {
+            // Gestures had no recording, so one that runs at the next connection began without them. (An attempt to connect
+            // that failed says nothing.)
+            if knownMode != .unknown, !streaming, !starting { isTheirs = true }
             streaming = false
             starting = false
             knownMode = .unknown

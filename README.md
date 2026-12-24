@@ -133,6 +133,7 @@ The Mac app you can download outside TestFlight has no iCloud access. It keeps i
 | The Pocket Mic step stays gray after a restart | A Finder alias survives restarts. The [Pocket Mic installer](mac/README.md#repair-pocket-mic) can replace it and check the device. |
 | The button starts recording but no text appears | The **Dictate** page says what is missing. Then check **Normal** mode, the hotkey style and **System default** input. [Test dictation](mac/README.md#test-dictation). |
 | New recordings don’t arrive | Pocket talks to one device at a time. Close the official app. If iPhone and Mac both use it, turn on **Settings → Share Pocket with my Mac** on iPhone. On the Mac, the card above the list says what it is waiting for. |
+| The Mac doesn’t get the Pocket | With **Settings → Share Pocket with my Mac** on, the iPhone lets go within seconds after you leave Open Pocket. If the Mac still waits, close the official app on the iPhone, then open Open Pocket there and leave it again. |
 | The Mac doesn’t show iPhone recordings | Use the TestFlight build, check both Apple Accounts and open the info button beside **iCloud sync** on iPhone to run **Sync now**. |
 | Hex doesn’t transcribe | Hex has to be open and have a speech model. If you dictate with Hex, your dictation always goes first and the recordings follow. |
 | Claude or ChatGPT can’t find Open Pocket | Open Pocket has to be open on this Mac. In its **Settings → Claude and ChatGPT**, use **Add to Claude again** or **Show the steps again**. |
