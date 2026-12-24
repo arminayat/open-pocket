@@ -13,21 +13,23 @@ enum Snapshots {
             else { UserDefaults.standard.removePersistentDomain(forName: domain) }
         }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        model.dictation.isTrusted = { model.accessibility }
         for scheme in [ColorScheme.light, .dark] { renderIllustrations(scheme: scheme, to: dir) }
         NSApp.appearance = NSAppearance(named: .aqua)
         model.ble.applyPreview(name: "PKT01_BLUE_2617502a", battery: 72, firmware: "1.8", mode: .normal)
         renderSetup(model: model, to: dir)
+        renderDictation(model: model, to: dir)
         let shots: [(String, Pane, Bool, Bool)] = [
             ("1-dictate", .dictate, false, true),
             ("2-listening", .dictate, true, true),
             ("4-settings", .settings, false, true),
-            ("5-recordings", .recordings, false, true),
             ("6-gestures", .gestures, false, true),
             ("7-gesture-actions", .gestureActions, false, true),
             ("8-calibration-taps", .gestureCalibration, false, true),
             ("9-calibration-results", .gestureCalibration, true, true),
-            ("10-recordings-signed-out", .recordings, true, true),
         ]
+        renderRecordings(model: model, to: dir)
+        model.recordings.assistants.applyPreview(isOn: true, uses: [.claude: .init(seen: Date(), read: Date())])
         model.gestures.applyPreview()
         model.rules.rules = [
             GestureRule(gesture: .tap1, location: nil, minConfidence: 0.6, action: .keys(.openWhispr)),
@@ -39,42 +41,103 @@ enum Snapshots {
             model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: setupDone, micInstalled: true,
                                accountLabel: "owner@example.test")
             model.pane = pane
-            if pane == .recordings {
-                model.recordings.applyPreview(status: listening ? .signedOut : .ready,
-                                              snapshot: listening ? LibrarySnapshot() : sampleLibrary)
-            }
             if pane == .gestureCalibration {
                 model.gestures.calibration.applyPreview(results: listening)
                 model.dictation.applyPreview(listening: false)
             } else {
-                model.dictation.applyPreview(listening: listening && pane != .recordings)
+                model.dictation.applyPreview(listening: listening)
             }
-            let height: CGFloat = pane == .settings ? 1720 : pane == .gestureActions ? 1180 : pane == .gestures ? 940 : 860
+            let height: CGFloat = pane == .settings ? 2560 : pane == .gestureActions ? 1180 : pane == .gestures ? 940 : 860
             write(ShellView().environmentObject(model), width: 1280, height: height, name: name, to: dir)
         }
+    }
+
+    /// The Recordings page: a finished meeting, a search, new recordings on their way, and a Mac without iCloud.
+    @MainActor private static func renderRecordings(model: AppModel, to dir: URL) {
+        let recordings = model.recordings, sample = sampleLibrary, meeting = sample.recordings[0], new = sample.recordings[1]
+        model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: true, micInstalled: true, accountLabel: "owner@example.test")
+        model.dictation.applyPreview(listening: false)
+        model.pane = .recordings
+        func shoot(_ name: String) { write(ShellView().environmentObject(model), width: 1280, height: 980, name: name, to: dir) }
+
+        recordings.store.applyPreview(status: .ready, snapshot: sample)
+        recordings.store.player.applyPreview(duration: meeting.manifest.durationSeconds, position: 21, playing: true)
+        recordings.page.applyPreview(current: 3)
+        recordings.reminders.applyPreview([meeting.manifest.id: ["Check the prices"]])
+        shoot("5a-recordings")
+
+        recordings.search.applyPreview(query: "boxes", in: sample.recordings)
+        shoot("5b-recordings-search")
+
+        recordings.search.applyPreview(query: "", in: [])
+        let coming = ["20261121140500", "20261121170200"].map { RecorderFile(date: "2026-11-21", stamp: $0, seconds: 700) }
+        recordings.downloads.applyPreview(receiving: .init(file: coming[0], began: Date() - 20, received: 1_100_000, expected: 2_800_000), waiting: coming)
+        recordings.store.applyPreview(status: .ready, snapshot: sample, selection: new.id)
+        recordings.page.applyPreview(current: nil)
+        recordings.hex.applyPreview(jobs: [new.id: .transcribing(0.4)], left: 2)
+        shoot("5c-recordings-new")
+
+        recordings.downloads.applyPreview()
+        recordings.hex.applyPreview(jobs: [:], left: 0)
+        recordings.store.applyPreview(status: .signedOut)
+        shoot("5d-recordings-signed-out")
+        recordings.store.applyPreview(status: .ready, snapshot: sample)
     }
 
     /// The setup wizard, one shot per step, plus the account step at the window's smallest size.
     @MainActor private static func renderSetup(model: AppModel, to dir: URL) {
         model.dictation.applyPreview(listening: false)
-        let steps: [(String, SetupStep, String?, Bool, CGSize)] = [
-            ("3a-setup-welcome", .welcome, nil, false, CGSize(width: 1180, height: 780)),
-            ("3b-setup-account", .account, nil, false, CGSize(width: 1180, height: 780)),
-            ("3c-setup-account-saved", .account, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3d-setup-connect", .connect, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3e-setup-pocket-mic", .mic, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3f-setup-app", .app, "RRABCDEFGHIJKLFE", true, CGSize(width: 1180, height: 780)),
-            ("3g-setup-accessibility", .accessibility, "RRABCDEFGHIJKLFE", false, CGSize(width: 1180, height: 780)),
-            ("3h-setup-done", .done, "RRABCDEFGHIJKLFE", true, CGSize(width: 1180, height: 780)),
-            ("3i-setup-account-small", .account, nil, false, CGSize(width: 900, height: 620)),
+        let size = CGSize(width: 1180, height: 780), key = "RRABCDEFGHIJKLFE"
+        let steps: [(name: String, step: SetupStep, key: String?, app: DictationApp, hasMic: Bool, isAllowed: Bool, size: CGSize)] = [
+            ("3a-setup-welcome", .welcome, nil, .none, false, false, size),
+            ("3b-setup-account", .account, nil, .none, false, false, size),
+            ("3c-setup-account-saved", .account, key, .none, false, false, size),
+            ("3d-setup-connect", .connect, key, .none, false, false, size),
+            ("3e-setup-pocket-mic", .mic, key, .none, false, false, size),
+            ("3f-setup-app", .app, key, .none, true, false, size),
+            ("3g-setup-app-chosen", .app, key, .find("wisprflow"), true, false, size),
+            ("3h-setup-accessibility", .accessibility, key, .find("openwhispr"), true, false, size),
+            ("3i-setup-almost-done", .done, key, .find("openwhispr"), true, false, size),
+            ("3j-setup-done", .done, key, .find("openwhispr"), true, true, size),
+            ("3k-setup-account-small", .account, nil, .none, false, false, CGSize(width: 900, height: 620)),
         ]
-        for (name, step, key, allowed, size) in steps {
-            model.applyPreview(key: key, accessibility: allowed, micInstalled: step != .mic && step != .accessibility && key != nil,
-                               accountLabel: key == nil ? nil : "owner@example.test")
-            model.setupStep = step
-            model.pane = .setup
-            write(OnboardingView().environmentObject(model), width: size.width, height: size.height, name: name, to: dir)
+        // Without a key nothing is connected yet.
+        func usePocket(hasKey: Bool) {
+            model.ble.applyPreview(name: "PKT01_BLUE_2617502a", battery: 72, firmware: "1.8", mode: .normal, status: hasKey ? .connected : .noKey)
         }
+        for shot in steps {
+            usePocket(hasKey: shot.key != nil)
+            model.settings.choose(app: shot.app)
+            model.applyPreview(key: shot.key, accessibility: shot.isAllowed, micInstalled: shot.hasMic,
+                               accountLabel: shot.key == nil ? nil : "owner@example.test")
+            model.setupStep = shot.step
+            model.pane = .setup
+            write(OnboardingView().environmentObject(model), width: shot.size.width, height: shot.size.height, name: shot.name, to: dir)
+        }
+        usePocket(hasKey: true)
+        model.settings.recordingsOnly = true
+        model.applyPreview(key: key, accessibility: false, micInstalled: false)
+        model.setupStep = .done
+        write(OnboardingView().environmentObject(model), width: size.width, height: size.height, name: "3l-setup-recordings-only", to: dir)
+        model.settings.recordingsOnly = false
+    }
+
+    /// The Dictate page before dictation is set up, while something is in its way, and paused.
+    @MainActor private static func renderDictation(model: AppModel, to dir: URL) {
+        model.pane = .dictate
+        model.dictation.applyPreview(listening: false)
+        func shoot(_ name: String) { write(ShellView().environmentObject(model), width: 1280, height: 860, name: name, to: dir) }
+        model.settings.choose(app: .none)
+        model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: false, micInstalled: false)
+        shoot("1b-dictate-not-set-up")
+        model.settings.choose(app: .hex)
+        model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: false, micInstalled: true)
+        shoot("1c-dictate-hex-closed")
+        model.settings.choose(app: .find("openwhispr"))
+        model.applyPreview(key: "RRABCDEFGHIJKLFE", accessibility: true, micInstalled: true)
+        model.settings.paused = true
+        shoot("1d-dictate-paused")
+        model.settings.paused = false
     }
 
     @MainActor private static func write(_ content: some View, width: CGFloat, height: CGFloat, name: String, to dir: URL) {
@@ -135,24 +198,48 @@ enum Snapshots {
         print("wrote \(name)")
     }
 
-    /// Three made-up recordings over two days: AI title, folder title, and neither.
+    /// A made-up library: a finished meeting, a new recording, a short idea, and one from the day before.
     private static var sampleLibrary: LibrarySnapshot {
-        func manifest(_ date: String, _ time: String, _ minutes: Double, _ n: Int) -> RecordingArchive.Manifest {
-            let ts = date.replacingOccurrences(of: "-", with: "") + time
-            return .init(id: "\(date)/\(ts)", date: date, timestamp: ts, durationSeconds: minutes * 60 + 7,
-                         bytes: Int(minutes * 480_000), sha256: String(repeating: "\(n)", count: 64))
-        }
         let at = "2026-11-21T15:02:11.000Z"
+        func recording(_ stamp: String, _ seconds: Double, _ n: Int, said: TranscriptText? = nil) -> LibraryRecording {
+            let date = "\(stamp.prefix(4))-\(stamp.dropFirst(4).prefix(2))-\(stamp.dropFirst(6).prefix(2))"
+            var r = LibraryRecording(manifest: .init(id: "\(date)/\(stamp)", date: date, timestamp: stamp, durationSeconds: seconds,
+                                                     bytes: Int(seconds * 4000), sha256: String(repeating: "\(n)", count: 64)))
+            r.audioPath = "\(date)/\(stamp)/audio.mp3"
+            r.transcript = said.map { .init(kind: .lines, text: $0.text, updatedAt: at, provider: "hex", model: "parakeet", marks: $0.marks, speakers: $0.speakers) }
+            return r
+        }
+        let talk: [(Double, Int, String)] = [
+            (0, 0, "So the main thing we need to decide today is the launch date. I think January works, if the packaging is ready."),
+            (8, 1, "January is fine for me. The packaging arrives on the tenth, and I still need two days for the photos."),
+            (15, 0, "Good. Then let’s say the twentieth. Can you send the photos to Mia by Friday?"),
+            (21, 1, "Yes, I’ll do that. One more thing: the website text isn’t final yet, and we should check the prices again."),
+            (31, 0, "Agreed. I’ll check the prices tomorrow morning and write the text this week."),
+            (36, 1, "Perfect. How about the reusable boxes? The smaller size is a lot cheaper."),
+            (45, 0, "Let’s take the smaller one for the first batch. We can always add the larger one later."),
+        ]
+        let lines = talk.enumerated().map { index, line in
+            TranscriptLine(text: line.2, start: line.0, end: talk.indices.contains(index + 1) ? talk[index + 1].0 : 52, speaker: line.1)
+        }
+        var meeting = recording("20261121130500", 1387, 1, said: TranscriptText(lines: lines, speakers: ["Anna", ""]))
+        meeting.summary = .init(kind: .summary, text: """
+            The launch moves to **20 January**, because the packaging arrives on the tenth and the photos need two more days.
+
+            ## Decisions
+            - Launch on 20 January
+            - Order the smaller reusable box first
+
+            To-dos:
+            - Send the photos to Mia [2026-11-27]
+            - Check the prices [2026-11-22]
+            - Write the website text
+            """, updatedAt: at, title: "Launch date and packaging", provider: "anthropic", model: "claude-sonnet-5-6")
+        meeting.note = .init(kind: .note, text: "Ask the printer about recycled paper.", updatedAt: at, revision: "8a6f0c2e-3b1d-4c5e-9f7a-2d4b6c8e0f1a")
+        var older = recording("20261120171200", 247, 4)
+        older.folderTitle = "Standup"
         return LibrarySnapshot(recordings: [
-            LibraryRecording(
-                manifest: manifest("2026-11-21", "140500", 23, 1),
-                summary: .init(kind: .summary, text: "Agreed to ship the Mac beta with Recordings read from iCloud. The list groups recordings by day; the detail shows the summary, transcript and notes, with audio that downloads when you press play.", updatedAt: at, title: "Mac beta review", provider: "openai", model: "gpt-5-mini"),
-                transcript: .init(kind: .transcript, text: "Okay, let's go through the Mac beta. Recordings now come straight from the iPhone's iCloud folder, so there's nothing to set up on the Mac besides signing in to iCloud with the same account…", updatedAt: at, provider: "openai", model: "whisper-1"),
-                note: .init(kind: .note, text: "Follow up: TestFlight notes for the next build.", updatedAt: at, revision: "8a6f0c2e-3b1d-4c5e-9f7a-2d4b6c8e0f1a"),
-                audioPath: "2026-11-21/14.05 – Mac beta review/audio.mp3"),
-            LibraryRecording(manifest: manifest("2026-11-21", "093000", 4, 2), folderTitle: "Standup",
-                             audioPath: "2026-11-21/09.30 – Standup/audio.mp3"),
-            LibraryRecording(manifest: manifest("2026-11-20", "181200", 1, 3), audioPath: "2026-11-20/18.12/audio.mp3"),
-        ], pending: 2)
+            meeting, recording("20261121101500", 612, 2),
+            recording("20261121083000", 41, 3, said: TranscriptText(text: "Idea for the shop: sell the boxes in sets of three, with a small discount.")), older,
+        ])
     }
 }

@@ -1,207 +1,237 @@
+import AppKit
 import SwiftUI
 
-/// One recording: title, audio, then its summary, transcript and notes as the iPhone last saved them.
+/// One recording: its summary and to-dos, the person's notes, and the transcript, with the player always in reach.
 struct RecordingDetailView: View {
-    var recording: LibraryRecording?
-    @ObservedObject var player: RecordingPlayer
-    @ObservedObject var transcripts: MacTranscripts
-    var transcribe: (LibraryRecording) -> Void
+    let model: RecordingsModel
+    let recording: LibraryRecording
+    @ObservedObject var page: RecordingsPage
+    @Environment(\.isSnapshot) private var isSnapshot
+
+    private var store: RecordingsStore { model.store }
 
     var body: some View {
-        Scrolling {
-            if let recording {
-                VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(recording.title).font(Typeface.serif(36)).foregroundStyle(Palette.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text([recording.day.formatted(.dateTime.weekday(.wide).day().month(.wide).year()),
-                              recording.manifest.time, recording.duration].joined(separator: " · "))
-                            .font(.system(size: 15)).foregroundStyle(Palette.muted)
+        VStack(spacing: 0) {
+            GeometryReader { space in
+                ScrollViewReader { scroll in
+                    Scrolling {
+                        Group {
+                            // Hours of talk are laid out as they come into view, which makes the scroll bar guess.
+                            if isLong { LazyVStack(alignment: .leading, spacing: 0) { parts } }
+                            else { VStack(alignment: .leading, spacing: 0) { parts } }
+                        }
+                        .padding(.horizontal, space.size.width < 560 ? 24 : 40).padding(.top, 44).padding(.bottom, 40)
+                        .frame(maxWidth: 820, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    PlayerCard(player: player, bytes: recording.manifest.bytes)
-                    if let summary = recording.summary {
-                        section("Summary", summary.text, footnote: "AI summary\(summary.model.map { " · \($0)" } ?? "")")
-                    }
-                    if let transcript = recording.transcript {
-                        section("Transcript", transcript.text, footnote: transcript.provider.map { "Transcribed with \(Self.providerNames[$0] ?? $0)" })
-                    } else if let local = transcripts.entries[recording.id] {
-                        section("Transcript", local.text,
-                                footnote: "Transcribed on this Mac with Hex · \(local.model). Only on this Mac; the iPhone keeps its own.")
-                    } else if recording.audioPath != nil {
-                        HexTranscribeCard(job: transcripts.jobs[recording.id], start: { transcribe(recording) },
-                                          cancel: { transcripts.cancel(recording.id) })
-                    }
-                    if let note = recording.note, !note.text.isEmpty {
-                        section("Notes", note.text, footnote: nil)
-                    }
-                    Text(recording.summary == nil && recording.transcript == nil && transcripts.entries[recording.id] == nil
-                         && (recording.note?.text ?? "").isEmpty
-                         ? "No summary, transcript or notes yet. Add them in Open Pocket on your iPhone; they show up here after it syncs."
-                         : "Read only. Change transcripts and notes in Open Pocket on your iPhone.")
-                        .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+                    .onAppear { reveal(scroll) }
+                    .onChange(of: page.target) { reveal(scroll) }
+                    .onChange(of: page.current) { if !page.isCurrentChosen { follow(scroll) } }
+                    .onChange(of: page.isFollowing) { follow(scroll) }
                 }
-                .padding(.horizontal, 40).padding(.top, 44).padding(.bottom, 40)
-                .frame(maxWidth: 820, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .background { if !isSnapshot { ScrollWatcher { page.isFollowing = false } } }
+            }
+            // Another recording starts at the top.
+            .id(recording.id)
+            if let offer = page.offer { FixOffer(store: store, page: page, offer: offer) }
+            if recording.audioPath != nil {
+                Rectangle().fill(Palette.border).frame(height: 1)
+                PlayerBar(player: store.player, page: page, bytes: recording.manifest.bytes)
             }
         }
         .background(Palette.background)
     }
 
-    private static let providerNames = ["openai": "OpenAI", "deepgram": "Deepgram", "assemblyai": "AssemblyAI",
-                                        "elevenlabs": "ElevenLabs", "groq": "Groq"]
+    private var isLong: Bool { recording.transcript.map { page.lines(of: $0.transcript).count > 80 } ?? false }
 
-    private func section(_ title: String, _ text: String, footnote: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: title)
-            Card(padding: 18) {
-                Text(text).font(.system(size: 14)).foregroundStyle(Palette.ink).lineSpacing(4)
+    @ViewBuilder private var parts: some View {
+        header.padding(.bottom, 24)
+        SummarySection(model: model, recording: recording).padding(.bottom, 28)
+        NotesSection(recording: recording, page: page).padding(.bottom, 28)
+        if let transcript = recording.transcript, recording.spoken != nil {
+            TranscriptSection(model: model, recording: recording, transcript: transcript, page: page)
+        } else {
+            PartHeader(title: "Transcript") {}
+            HexBox(model: model, hex: model.hex, recording: recording, page: page)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                // Without a title it is the time: the first words are on this page anyway.
+                Text(recording.givenTitle ?? recording.manifest.time).font(Typeface.serif(34)).foregroundStyle(Palette.ink).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-            if let footnote {
-                Text(footnote).font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
-            }
-        }
-    }
-}
-
-private struct PlayerCard: View {
-    @ObservedObject var player: RecordingPlayer
-    var bytes: Int
-
-    var body: some View {
-        Card(padding: 16) {
-            HStack(spacing: 14) {
-                Button(action: player.toggle) {
-                    ZStack {
-                        Circle().fill(enabled ? Palette.ink : Palette.selected).frame(width: 44, height: 44)
-                        Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.background)
-                    }
-                    .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!enabled)
-                .accessibilityLabel(label)
-                VStack(alignment: .leading, spacing: 8) {
-                    Track(fraction: player.duration > 0 ? player.position / player.duration : 0, seekable: seekable,
-                          seek: player.seek(to:))
-                    HStack {
-                        Text(clock(player.position)).monospacedDigit()
-                        Spacer()
-                        Text(status).foregroundStyle(failed ? Palette.warn : Palette.muted).monospacedDigit().lineLimit(2)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                Text(recording.when(withTime: recording.givenTitle != nil)).font(.system(size: 14)).foregroundStyle(Palette.muted)
+                if recording.audioPath == nil {
+                    Label(isAudioDeleted ? "The audio was deleted. The text is kept." : "The audio isn’t in iCloud yet. Your iPhone may still be uploading it.",
+                          systemImage: isAudioDeleted ? "doc.text" : "icloud")
+                        .font(.system(size: 13)).foregroundStyle(Palette.muted).padding(.top, 6)
                 }
             }
+            Spacer(minLength: 8)
+            Menu { RecordingActions(model: model, store: store, page: page, recording: recording) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.body)
+                    .frame(width: 32, height: 32).background(Circle().fill(Palette.segment)).contentShape(Circle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("More").padding(.top, 4)
         }
     }
 
-    private var enabled: Bool {
-        switch player.state {
-        case .ready, .playing, .inCloud, .failed: return true
-        case .missing, .downloading, .checking: return false
-        }
+    private var isAudioDeleted: Bool { store.records.deletions[recording.manifest.id]?.keepText == true }
+
+    /// Keeps the line being heard in view, except while the person works on one.
+    private func follow(_ scroll: ScrollViewProxy) {
+        guard page.isFollowing, page.target == nil, page.line == nil, page.naming == nil, let line = page.current, store.player.isPlaying else { return }
+        withAnimation(.easeInOut(duration: 0.3)) { scroll.scrollTo(TranscriptSection.id(line), anchor: .center) }
     }
 
-    private var seekable: Bool { player.state == .ready || player.state == .playing }
-    private var failed: Bool { if case .failed = player.state { return true } else { return false } }
-
-    private var icon: String {
-        switch player.state {
-        case .playing: return "pause.fill"
-        case .inCloud, .failed: return "icloud.and.arrow.down"
-        case .downloading, .checking: return "ellipsis"
-        case .ready, .missing: return "play.fill"
+    private func reveal(_ scroll: ScrollViewProxy) {
+        guard let line = page.target else { return }
+        // The lines have to be laid out before one can be scrolled to.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            scroll.scrollTo(TranscriptSection.id(line), anchor: .center)
+            page.target = nil
         }
-    }
-
-    private var label: String {
-        switch player.state {
-        case .playing: return "Pause"
-        case .inCloud, .failed: return "Download and play"
-        default: return "Play"
-        }
-    }
-
-    private var status: String {
-        switch player.state {
-        case .missing: return "The audio isn't in iCloud yet."
-        case .inCloud: return "In iCloud · \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) · downloads when you press play"
-        case .downloading(let percent): return "Downloading from iCloud…\(percent.map { " \($0)%" } ?? "")"
-        case .checking: return "Checking the audio…"
-        case .ready, .playing: return clock(player.duration)
-        case .failed(let message): return message
-        }
-    }
-
-    private func clock(_ t: TimeInterval) -> String {
-        let s = max(0, Int(t.rounded(.down)))
-        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 
-/// The playback bar; click or drag to seek.
-private struct Track: View {
-    var fraction: Double
-    var seekable: Bool
-    var seek: (Double) -> Void
+/// The title of a part, with what can be done with it.
+struct PartHeader<Trailing: View>: View {
+    var title: String
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing
+        }
+        .frame(minHeight: 30)
+    }
+}
+
+/// The title, summary and to-dos an AI wrote from the transcript. The iPhone writes them; here they are read.
+private struct SummarySection: View {
+    let model: RecordingsModel
+    let recording: LibraryRecording
+    /// For people, instead of a model's technical name.
+    private static let writers = ["chatgpt": "ChatGPT", "openai": "OpenAI", "anthropic": "Claude", "openrouter": "OpenRouter"]
 
     var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Palette.segment)
-                Capsule().fill(Palette.orange).frame(width: max(6, g.size.width * min(1, max(0, fraction))))
+        if let summary = recording.summary {
+            let parts = SummaryText.split(summary.text)
+            VStack(alignment: .leading, spacing: 10) {
+                PartHeader(title: "Summary") { CopyButton(label: "Copy summary") { summary.text } }
+                if !parts.body.isEmpty { MarkdownText(text: parts.body) }
+                if !parts.todos.isEmpty { TodoList(reminders: model.reminders, recording: recording, todos: parts.todos, corrections: model.store.records.corrections)
+                        .padding(.top, 6) }
+                if let writer = Self.writers[summary.provider ?? ""] {
+                    Text("Written by \(writer)").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                }
             }
-            .frame(height: 6)
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                if seekable && g.size.width > 0 { seek(value.location.x / g.size.width) }
-            })
+        } else if recording.spoken != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                PartHeader(title: "Summary") {}
+                Text("None yet. Open this recording in Open Pocket on your iPhone and tap Summarize.")
+                    .font(.system(size: 14)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(height: 16)
-        .accessibilityElement()
-        .accessibilityLabel("Playback position")
-        .accessibilityValue("\(Int(fraction * 100)) percent")
     }
 }
 
-/// No transcript from the iPhone yet: transcribe offline with Hex on this Mac.
-private struct HexTranscribeCard: View {
-    var job: MacTranscripts.Job?
-    var start: () -> Void
-    var cancel: () -> Void
+/// The person's own notes. Clicking away saves them.
+private struct NotesSection: View {
+    let recording: LibraryRecording
+    @ObservedObject var page: RecordingsPage
+
+    private var draft: Binding<String>? {
+        guard page.note?.recording == recording.id else { return nil }
+        return Binding(get: { page.note?.text ?? "" }, set: { page.note?.text = $0 })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(text: "Transcript")
-            Card(padding: 18) {
-                VStack(alignment: .leading, spacing: 10) {
-                    switch job {
-                    case .downloading?, .transcribing?:
-                        HStack(spacing: 10) {
-                            ProgressView(value: progress).frame(maxWidth: 260)
-                            Text(job == .downloading ? "Downloading the audio…" : "Transcribing with Hex… \(Int(progress * 100))%")
-                                .monospacedDigit()
-                            Spacer()
-                            Button("Cancel", action: cancel).buttonStyle(SecondaryButtonStyle(compact: true))
-                        }
-                    case .failed(let message)?:
-                        Text(message).foregroundStyle(Palette.warn)
-                        Button("Try again", action: start).buttonStyle(SecondaryButtonStyle(compact: true))
-                    case nil:
-                        Text("No transcript yet. Hex can transcribe it on this Mac, offline and free, with the speech model you dictate with.")
-                        Button("Transcribe with Hex", action: start).buttonStyle(PrimaryButtonStyle())
-                    }
-                }
-                .font(.system(size: 14)).foregroundStyle(Palette.ink)
+            PartHeader(title: "Notes") {
+                if draft != nil {
+                    Button("Done") { page.commit() }.buttonStyle(SmallPrimaryButtonStyle()).keyboardShortcut(.return, modifiers: .command)
+                } else if recording.written != nil { IconButton(icon: "square.and.pencil", label: "Edit notes") { page.editNote() } }
             }
-            Text("Hex must be open. The transcript stays on this Mac.")
-                .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+            if let draft {
+                TextEditor(text: draft).font(.system(size: 14)).lineSpacing(4).scrollContentBackground(.hidden).background(CursorHere())
+                    .padding(8).frame(minHeight: 140, maxHeight: 420).fixedSize(horizontal: false, vertical: true)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Palette.field))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.link))
+                    .onExitCommand { page.cancel() }
+                Text("Markdown works: # heading, - list, **bold**. Esc leaves the notes as they were.")
+                    .font(.system(size: 12)).foregroundStyle(Palette.muted)
+            } else if let written = recording.written {
+                MarkdownText(text: written)
+            } else {
+                Button { page.editNote() } label: { Label("Add a note", systemImage: "plus") }.buttonStyle(SmallButtonStyle())
+            }
+        }
+    }
+}
+
+/// Copies a text, and says so.
+struct CopyButton: View {
+    var label: String
+    var text: () -> String
+    @StateObject private var isCopied = Box(false)
+
+    var body: some View {
+        IconButton(icon: isCopied.value ? "checkmark" : "doc.on.doc", label: isCopied.value ? "Copied" : label, size: 13) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text(), forType: .string)
+            isCopied.value = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { isCopied.value = false }
+        }
+    }
+}
+
+/// After one place was corrected by hand: the same word may be wrong elsewhere too.
+private struct FixOffer: View {
+    let store: RecordingsStore
+    @ObservedObject var page: RecordingsPage
+    let offer: RecordingsPage.Correction
+
+    var body: some View {
+        let uses = store.uses(of: offer.wrong, offer.right)
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Change “\(offer.wrong)” to “\(offer.right)” everywhere?").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text(uses.times > 0 ? "\(count(uses.times, "more place", "more places")) in \(count(uses.recordings, "recording", "recordings")), and every new transcript."
+                     : "Every new transcript then gets it right.")
+                    .font(.system(size: 12)).foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 8)
+            Button("Only here") { page.offer = nil }.buttonStyle(SmallButtonStyle())
+            Button("Everywhere") { page.fix(offer) }.buttonStyle(SmallPrimaryButtonStyle())
+        }
+        .padding(.horizontal, 20).padding(.vertical, 12)
+        .background(Palette.tintBg)
+        .overlay(alignment: .top) { Rectangle().fill(Palette.tintBorder).frame(height: 1) }
+    }
+}
+
+/// Notices when the person scrolls, so the transcript stops moving along by itself.
+private struct ScrollWatcher: NSViewRepresentable {
+    var scrolled: () -> Void
+
+    final class Watcher: NSView {
+        var scrolled: () -> Void = {}
+        private var monitor: Any?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                if let self, event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { self.scrolled() }
+                return event
+            }
         }
     }
 
-    private var progress: Double { if case .transcribing(let p)? = job { return p } else { return 0 } }
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.scrolled = scrolled }
 }

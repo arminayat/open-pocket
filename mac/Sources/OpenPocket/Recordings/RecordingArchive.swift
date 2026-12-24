@@ -1,11 +1,11 @@
 import CryptoKit
 import Foundation
 
-/// The iCloud folder Open Pocket on iPhone writes, read with the same rules as its parser
-/// (`src/lib/icloud/archive.ts` is the source of truth). `Documents/` holds `YYYY-MM-DD/HH.MM – Title/`
-/// folders (older layouts: one top-level folder per recording), each with `recording.json`, `audio.mp3`
-/// and content-addressed `transcript-|summary-|note-<sha256>.json` documents. A recording's identity is
-/// the audio checksum in its `recording.json`, never the folder name. The Mac only reads.
+/// The library both apps share, by the same rules as Open Pocket on iPhone (`src/lib/icloud/archive.ts` is the
+/// source of truth). `Documents/` holds `YYYY-MM-DD/HH.MM – Title/` folders (older layouts: one top-level folder
+/// per recording), each with `recording.json`, `audio.mp3` and content-addressed
+/// `transcript-|lines-|summary-|note-<sha256>.json` documents. A recording's identity is the audio checksum in
+/// its `recording.json`, never the folder name.
 enum RecordingArchive {
     static let maxAudioBytes = 2_000_000_000
     static let maxJSONBytes = 8_000_000
@@ -25,16 +25,25 @@ enum RecordingArchive {
         var time: String { startedAt.formatted(date: .omitted, time: .shortened) }
     }
 
-    enum Kind: String { case transcript, note, summary }
+    /// `lines` is a transcript with a time and speaker for every line, or one written by another app.
+    enum Kind: String {
+        case transcript, lines, note, summary
+        /// Documents that replace each other: a transcript is stored with or without times.
+        var family: Kind { self == .lines ? .transcript : self }
+    }
 
     struct Artifact: Equatable {
         let kind: Kind
-        let text: String
-        let updatedAt: String     // canonical ISO 8601, so it sorts as text
+        var text: String
+        var updatedAt: String     // canonical ISO 8601, so it sorts as text
         var title: String?        // summary
-        var provider: String?     // transcript, summary
-        var model: String?        // transcript, summary
+        var provider: String?     // transcript, lines, summary
+        var model: String?        // transcript, lines, summary
         var revision: String?     // note
+        var marks: [Int] = []     // lines
+        var speakers: [String] = []
+
+        var transcript: TranscriptText { TranscriptText(text: text, marks: marks, speakers: speakers) }
     }
 
     struct Invalid: Error {}
@@ -42,11 +51,7 @@ enum RecordingArchive {
     // MARK: Paths
 
     /// One folder-name component: no separators, colons, control characters or leading dot; ≤ 200 UTF-8 bytes.
-    static func validComponent(_ name: String) -> Bool {
-        !name.isEmpty && name.utf8.count <= 200 && !name.hasPrefix(".")
-            && name.trimmingCharacters(in: .whitespacesAndNewlines) == name
-            && !name.unicodeScalars.contains { "/\\:".unicodeScalars.contains($0) || isControl($0) }
-    }
+    static func validComponent(_ name: String) -> Bool { (try? ICloudPolicy.component(name)) != nil }
 
     /// A recording folder: `YYYY-MM-DD/<name>`, or one top-level name (older layouts, folders people made).
     static func validFolder(_ path: String) -> Bool {
@@ -105,6 +110,19 @@ enum RecordingArchive {
                   !model.unicodeScalars.contains(where: isControl) else { throw Invalid() }
             artifact.provider = provider
             artifact.model = model
+        case .lines:
+            // Later versions may add fields, so unknown ones are ignored here.
+            guard text.utf16.count <= 2_000_000, let source = item["source"] as? String, transcriptSources.contains(source),
+                  let model = item["model"] as? String, !model.isEmpty, model.utf16.count <= 100,
+                  !model.unicodeScalars.contains(where: isControl) else { throw Invalid() }
+            artifact.provider = source
+            artifact.model = model
+            // Times and speakers that don't fit the text are dropped: the words matter more.
+            let speakers = (item["speakers"] as? [String]).flatMap { TranscriptText.validSpeakers($0) ? $0 : nil } ?? []
+            if let marks = item["marks"] as? [Int], TranscriptText.validMarks(marks, text: text, speakers: speakers.count) {
+                artifact.marks = marks
+                artifact.speakers = speakers
+            }
         case .summary:
             try exactKeys(item, ["schema", "kind", "title", "text", "updatedAt", "provider", "model"])
             guard let title = item["title"] as? String, !title.isEmpty, title.utf16.count <= 80,
@@ -124,12 +142,14 @@ enum RecordingArchive {
         return artifact
     }
 
-    /// Which of two documents of the same kind wins: the later `updatedAt`, then the iPhone's tie-break.
+    /// Which of two documents of the same family wins: the later `updatedAt`, then the one with times, then the
+    /// iPhone's tie-break.
     static func isNewer(_ a: Artifact, than b: Artifact) -> Bool {
         if a.updatedAt != b.updatedAt { return a.updatedAt > b.updatedAt }
+        if a.marks.isEmpty != b.marks.isEmpty { return b.marks.isEmpty }
         switch a.kind {
         case .note: return (b.revision ?? "").utf16.lexicographicallyPrecedes((a.revision ?? "").utf16)
-        case .transcript: return tie(b, [\.provider, \.model]).lexicographicallyPrecedes(tie(a, [\.provider, \.model]))
+        case .transcript, .lines: return tie(b, [\.provider, \.model]).lexicographicallyPrecedes(tie(a, [\.provider, \.model]))
         case .summary: return tie(b, [\.provider, \.model, \.title]).lexicographicallyPrecedes(tie(a, [\.provider, \.model, \.title]))
         }
     }
@@ -168,16 +188,19 @@ enum RecordingArchive {
     // MARK: Helpers
 
     static let transcriptionProviders: Set = ["openai", "deepgram", "assemblyai", "elevenlabs", "groq"]
+    /// `hex`: transcribed on a Mac; `other`: brought from any other app.
+    static let transcriptSources = transcriptionProviders.union(["hex", "other"])
     static let aiProviders: Set = ["chatgpt", "openai", "anthropic", "openrouter"]
 
     private static let hashPattern = regex("[a-f0-9]{64}")
-    private static let datePattern = regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
+    static let datePattern = regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")
     private static let timestampPattern = regex("[0-9]{14}|PH[0-9]{12}")
+    /// iCloud itself adds a number (`14.00 2`) when two devices made the same folder at the same moment.
     private static let ownedPattern = regex(
-        "([0-9]{4}-[0-9]{2}-[0-9]{2})[/ ]([0-9]{2})\\.([0-9]{2})(?: \\(([0-9a-f]{6})\\))?(?: – (.+))?")
-    private static let artifactPattern = regex("(transcript|note|summary)-([a-f0-9]{64})\\.json")
+        "([0-9]{4}-[0-9]{2}-[0-9]{2})[/ ]([0-9]{2})\\.([0-9]{2})(?: \\(([0-9a-f]{6})\\)| [0-9])?(?: – (.+))?")
+    private static let artifactPattern = regex("(transcript|lines|note|summary)-([a-f0-9]{64})\\.json")
     private static let leafPattern = regex(
-        "recording\\.json|audio\\.mp3|transcript-[a-f0-9]{64}\\.(?:json|txt)|(?:note|summary)-[a-f0-9]{64}\\.(?:json|md)")
+        "recording\\.json|audio\\.mp3|(?:transcript|lines)-[a-f0-9]{64}\\.(?:json|txt)|(?:note|summary)-[a-f0-9]{64}\\.(?:json|md)")
     private static let modelPattern = regex("[A-Za-z0-9][A-Za-z0-9._:/-]{0,149}")
     private static let revisionPattern = regex(
         "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", options: .caseInsensitive)
@@ -194,7 +217,7 @@ enum RecordingArchive {
     }
 
     /// The capture groups (index 0 is the whole match) when `text` matches entirely.
-    private static func matches(_ regex: NSRegularExpression, _ text: String) -> [String]? {
+    static func matches(_ regex: NSRegularExpression, _ text: String) -> [String]? {
         let range = NSRange(text.startIndex..., in: text)
         guard let m = regex.firstMatch(in: text, range: range) else { return nil }
         return (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
@@ -206,7 +229,10 @@ enum RecordingArchive {
         return isoFormatter.string(from: date) == value
     }
 
-    private static func isControl(_ s: Unicode.Scalar) -> Bool { s.value < 0x20 || s.value == 0x7F }
+    static func date(_ updatedAt: String) -> Date? { isoFormatter.date(from: updatedAt) }
+    static func text(of date: Date) -> String { isoFormatter.string(from: date) }
+
+    static func isControl(_ s: Unicode.Scalar) -> Bool { s.value < 0x20 || s.value == 0x7F }
 
     private static func object(_ data: Data) throws -> [String: Any] {
         guard data.count <= maxJSONBytes, String(data: data, encoding: .utf8) != nil,
@@ -224,12 +250,14 @@ enum RecordingArchive {
         return n.doubleValue
     }
 
-    /// The iPhone breaks ties on `JSON.stringify([fields…, text])`, compared as UTF-16.
+    /// The iPhone breaks ties on `JSON.stringify([fields…, text])`, compared as UTF-16; transcripts add their speakers.
     private static func tie(_ a: Artifact, _ fields: [KeyPath<Artifact, String?>]) -> [UInt16] {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .withoutEscapingSlashes
-        let values = fields.map { a[keyPath: $0] ?? "" } + [a.text]
-        let json = (try? encoder.encode(values)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
-        return Array(json.utf16)
+        func json(_ value: some Encodable) -> String {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+        }
+        let values = json(fields.map { a[keyPath: $0] ?? "" } + [a.text])
+        return Array((a.kind.family == .transcript ? "\(values.dropLast()),\(json(a.speakers))]" : values).utf16)
     }
 }

@@ -32,6 +32,21 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Open Pocket connects to your Pocket recorder over Bluetooth.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Open Pocket adds to-dos from your recordings to Reminders, and checks which ones are already there.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Links to a recording</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>openpocket</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License. Unofficial; not affiliated with the maker of Pocket.</string>
 </dict>

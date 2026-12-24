@@ -23,7 +23,7 @@ enum PocketAccount {
         let metadata = try object(await request(discoveryURL))
         guard (metadata["code_challenge_methods_supported"] as? [String])?.contains("S256") == true,
               (metadata["token_endpoint_auth_methods_supported"] as? [String])?.contains("none") == true else {
-            throw Failure("Pocket doesn't offer app sign-in right now. Paste your key instead.")
+            throw Failure("Pocket doesn’t offer app sign-in right now. Paste your key instead.")
         }
         let authorize = try trusted(metadata["authorization_endpoint"])
         let token = try trusted(metadata["token_endpoint"])
@@ -40,7 +40,7 @@ enum PocketAccount {
         ]))
         guard let clientID = registered["client_id"] as? String, !clientID.isEmpty, clientID.count <= 512,
               registered["client_secret"] == nil else {
-            throw Failure("Pocket didn't accept Open Pocket's sign-in. Paste your key instead.")
+            throw Failure("Pocket didn’t accept Open Pocket’s sign-in. Paste your key instead.")
         }
 
         let verifier = randomString()
@@ -53,13 +53,13 @@ enum PocketAccount {
             .init(name: "state", value: state), .init(name: "code_challenge", value: challenge),
             .init(name: "code_challenge_method", value: "S256"), .init(name: "resource", value: mcpURL),
         ]
-        guard let authURL = url.url else { throw Failure("Couldn't prepare Pocket sign-in. Try again.") }
+        guard let authURL = url.url else { throw Failure("Couldn’t prepare Pocket sign-in. Try again.") }
         _ = await MainActor.run { NSWorkspace.shared.open(authURL) }
 
         let params = try await callback.wait(timeout: 5 * 60)
         if params["error"] != nil { throw Failure("Pocket sign-in was cancelled.") }
         guard params["state"] == state, let code = params["code"], !code.isEmpty, code.count <= 4096 else {
-            throw Failure("Pocket sign-in couldn't be verified. Start again.")
+            throw Failure("Pocket sign-in couldn’t be verified. Start again.")
         }
         let tokens = try object(await request(token, form: [
             "grant_type": "authorization_code", "client_id": clientID, "code": code,
@@ -67,7 +67,7 @@ enum PocketAccount {
         ]))
         guard let access = tokens["access_token"] as? String, !access.isEmpty,
               (tokens["token_type"] as? String)?.lowercased() ?? "bearer" == "bearer" else {
-            throw Failure("Pocket didn't return a valid sign-in. Try again.")
+            throw Failure("Pocket didn’t return a valid sign-in. Try again.")
         }
         return try await readAccount(token: access)
     }
@@ -76,10 +76,10 @@ enum PocketAccount {
     static func deriveKey(userID: String) throws -> String {
         guard !userID.isEmpty, userID.count <= 128,
               userID.unicodeScalars.allSatisfy({ (0x21...0x7E).contains($0.value) }) else {
-            throw Failure("Pocket returned an account ID Open Pocket can't use. Paste your key instead.")
+            throw Failure("Pocket returned an account ID Open Pocket can’t use. Paste your key instead.")
         }
         let key = String(userID.prefix(16)).padding(toLength: 16, withPad: "0", startingAt: 0)
-        guard Keystore.isValid(key) else { throw Failure("Pocket returned an account ID Open Pocket can't use. Paste your key instead.") }
+        guard Keystore.isValid(key) else { throw Failure("Pocket returned an account ID Open Pocket can’t use. Paste your key instead.") }
         return key
     }
 
@@ -126,15 +126,15 @@ enum PocketAccount {
         for m in messages {
             guard let message = (try? JSONSerialization.jsonObject(with: m)) as? [String: Any],
                   message["id"] as? Int == id else { continue }
-            if message["error"] != nil { throw Failure("Pocket couldn't read your account. Try signing in again.") }
+            if message["error"] != nil { throw Failure("Pocket couldn’t read your account. Try signing in again.") }
             if let result = message["result"] { return result }
         }
-        throw Failure("Pocket didn't finish reading your account. Try again.")
+        throw Failure("Pocket didn’t finish reading your account. Try again.")
     }
 
     static func accountInfo(_ result: Any?) throws -> Result {
         guard let tool = result as? [String: Any], tool["isError"] as? Bool != true else {
-            throw Failure("Pocket couldn't read your account. Try signing in again.")
+            throw Failure("Pocket couldn’t read your account. Try signing in again.")
         }
         var candidates: [Any] = []
         if let s = tool["structuredContent"] { candidates.append(s) }
@@ -150,7 +150,7 @@ enum PocketAccount {
             let email = (data["email"] as? String).flatMap { $0.count <= 254 ? $0 : nil }
             return Result(key: try deriveKey(userID: userID), accountLabel: email ?? "Pocket account")
         }
-        throw Failure("Pocket didn't return your account ID. Paste your key instead.")
+        throw Failure("Pocket didn’t return your account ID. Paste your key instead.")
     }
 
     // MARK: - HTTP
@@ -191,11 +191,11 @@ enum PocketAccount {
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: r) }
-        catch { throw Failure("Couldn't reach Pocket. Check your internet connection and try again.") }
+        catch { throw Failure("Couldn’t reach Pocket. Check your internet connection and try again.") }
         guard let http = response as? HTTPURLResponse else { throw Failure("Pocket returned an unreadable reply. Try again.") }
         guard (200..<300).contains(http.statusCode) else {
             throw Failure(http.statusCode == 401 ? "Pocket rejected the sign-in. Try again."
-                                                 : "Pocket couldn't complete the request (HTTP \(http.statusCode)). Try again.")
+                                                 : "Pocket couldn’t complete the request (HTTP \(http.statusCode)). Try again.")
         }
         guard data.count <= 256_000 else { throw Failure("Pocket returned an unexpectedly large reply.") }
         return (data, http)

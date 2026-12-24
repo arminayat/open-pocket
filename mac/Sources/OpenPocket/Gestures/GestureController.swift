@@ -22,13 +22,14 @@ struct GestureEvent: Identifiable {
 /// resumes, as last night. Each detected gesture is matched against the rules.
 final class GestureController: ObservableObject {
     enum Status: Equatable {
-        case off, notConnected, needsCallMode, starting, listening, paused
+        case off, notConnected, needsCallMode, starting, waiting, listening, paused
         var label: String {
             switch self {
             case .off: return "Gestures off"
             case .notConnected: return "Pocket not connected"
             case .needsCallMode: return "Slide the switch to call mode"
             case .starting: return "Starting"
+            case .waiting: return "Waiting for your recording to end"
             case .listening: return "Listening for gestures"
             case .paused: return "Paused with the side button"
             }
@@ -48,7 +49,7 @@ final class GestureController: ObservableObject {
     let location = LocationModel()
     private let ble: PocketBLE
     private var streaming = false
-    /// A start is in flight: asked STE, or asked the Pocket to record.
+    /// The Pocket was asked to record.
     private var starting = false
     /// Last switch position we saw. The Pocket repeats MCU&REC&<pos> before every
     /// MCU&STA, so only a real change to call mode may start gestures.
@@ -66,6 +67,8 @@ final class GestureController: ObservableObject {
     }
 
     var isActive: Bool { enabled }
+    /// The Pocket is recording for gestures right now.
+    var isListening: Bool { status == .listening }
 
     func setEnabled(_ on: Bool) {
         enabled = on
@@ -73,8 +76,8 @@ final class GestureController: ObservableObject {
         if on {
             startIfPossible()
         } else {
-            if streaming { ble.stopRecording() }
-            streaming = false
+            if streaming { ble.stopRecording() } else { ble.cancelStart(for: .gestures) }
+            (streaming, starting) = (false, false)
             status = .off
         }
     }
@@ -86,7 +89,7 @@ final class GestureController: ObservableObject {
         guard !streaming, !starting else { return }
         starting = true
         status = .starting
-        ble.send("STE")    // already recording? (MCU&STE&0 = idle)
+        ble.startRecording(for: .gestures)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, self.starting else { return }
             self.starting = false
@@ -108,29 +111,34 @@ final class GestureController: ObservableObject {
             if mode == .call {
                 startIfPossible()
             } else if enabled {
-                if streaming { ble.stopRecording() }
+                if streaming { ble.stopRecording() } else { ble.cancelStart(for: .gestures) }
                 streaming = false
                 starting = false
                 status = .needsCallMode
             }
         } else if event.hasPrefix("MCU&STE&") {
-            guard starting else { return }
-            if event.hasSuffix("&0") {
-                ble.startRecording()               // idle: start one so audio streams
-            } else {
-                starting = false                   // already recording: just listen
-                streaming = true
-                reset()
-                status = .listening
-            }
+            guard starting, !event.hasSuffix("&0") else { return }
+            starting = false
+            // A recording this Mac saw begin for something else is the person's: taps mean nothing then.
+            guard ble.recorder.since == nil || ble.recorder.purpose == .gestures else { status = .waiting; return }
+            streaming = true                       // one from before this connection: just listen
+            reset()
+            status = .listening
         } else if event.hasPrefix("MCU&STA") {
             starting = false
-            guard enabled, ble.mode == .call else { return }
+            guard enabled, ble.mode == .call else {
+                // Switched off while the Pocket was starting.
+                if ble.recorder.purpose == .gestures { ble.stopRecording() }
+                return
+            }
+            // Started with “Record”, while gestures were paused.
+            guard ble.recorder.purpose != .recording else { return }
             streaming = true
             reset()
             status = .listening
         } else if event.hasPrefix("MCU&STO") {
             starting = false
+            if status == .waiting { return startIfPossible() }
             guard streaming else { return }
             streaming = false
             status = enabled ? .paused : .off
@@ -209,7 +217,7 @@ final class GestureController: ObservableObject {
     }
 
     private func log_gesture(_ e: GestureEvent) {
-        OpenPocket.log.info("gesture \(e.kind.rawValue, privacy: .public) \(Int(e.confidence * 100))% loc \(e.location?.rawValue ?? "-", privacy: .public) \(Int(e.locationConfidence * 100))% → \(e.outcome.short, privacy: .public)")
+        OpenPocket.log.info("gesture \(e.kind.rawValue, privacy: .public) \(Int(e.confidence * 100))% loc \(e.location?.rawValue ?? "-", privacy: .public) \(Int(e.locationConfidence * 100))% → \(e.outcome.short, privacy: .public) after \(e.latency) s")
     }
 
     // MARK: - Calibration

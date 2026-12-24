@@ -149,7 +149,7 @@ enum Illustration {
         var scene = IsoScene()
         scene.parts = pocket(x: 70, y: 0, led: false) + key(x: 0, y: 70, lit: saved)
         scene.ground = [link([(76, 86), (113, 86), (113, 54)], live: saved)]
-        scene.labels = [IsoLabel(anchor: (13, 83, 3.5), name: "Pocket key", value: saved ? "In this Mac's Keychain" : "Not saved yet", accent: saved)]
+        scene.labels = [IsoLabel(anchor: (13, 83, 3.5), name: "Pocket key", value: saved ? "In this Mac’s Keychain" : "Not saved yet", accent: saved)]
         return scene
     }
 

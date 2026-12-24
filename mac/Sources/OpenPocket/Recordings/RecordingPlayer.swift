@@ -1,8 +1,8 @@
 import AVFoundation
 import Foundation
 
-/// Plays the selected recording's `audio.mp3` from the iCloud folder. Audio downloads only when asked
-/// (press play) and plays only once its size and SHA-256 match the recording. Main thread.
+/// Plays the selected recording's `audio.mp3` from the library. Audio in iCloud downloads only when someone wants to hear
+/// it, and plays only once its size and SHA-256 match the recording. Main thread.
 final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     enum State: Equatable {
         /// No `audio.mp3` in iCloud yet.
@@ -56,11 +56,19 @@ final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
-    func seek(to fraction: Double) {
-        guard duration > 0 else { return }
-        position = max(0, min(1, fraction)) * duration
+    /// Plays from a moment, such as the start of a line; downloads first when the audio is still only in iCloud.
+    func play(from seconds: TimeInterval) {
+        guard state != .missing else { return }
+        seek(to: seconds)
+        if state != .playing { toggle() }
+    }
+
+    func seek(to seconds: TimeInterval) {
+        position = max(0, min(seconds, max(0, duration - 0.05)))
         audio?.currentTime = position
     }
+
+    var isPlaying: Bool { state == .playing }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         stopTimer()
@@ -127,7 +135,8 @@ final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
-    private func pause() {
+    func pause() {
+        guard state == .playing else { return }
         audio?.pause()
         position = audio?.currentTime ?? position
         stopTimer()
@@ -157,18 +166,18 @@ final class RecordingPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         case mismatch, unplayable, unreadable
         var message: String {
             switch self {
-            case .mismatch: return "This audio doesn't match the recording. Open Pocket on your iPhone may still be uploading it."
-            case .unplayable: return "This audio file can't be played."
-            case .unreadable: return "The audio couldn't be read from iCloud. Try again."
+            case .mismatch: return "This audio doesn’t match the recording yet. Your iPhone may still be uploading it."
+            case .unplayable: return "This audio file can’t be played."
+            case .unreadable: return "The audio couldn’t be opened. Try again."
             }
         }
     }
 
     /// Sample state for `--snapshot` renders.
-    func applyPreview(duration: TimeInterval) {
+    func applyPreview(duration: TimeInterval, position: TimeInterval = 0, playing: Bool = false) {
         stop()
         self.duration = duration
-        position = duration * 0.3
-        state = .ready
+        self.position = position
+        state = playing ? .playing : .ready
     }
 }

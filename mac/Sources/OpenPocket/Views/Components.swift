@@ -146,17 +146,42 @@ struct SelectBox: View {
     }
 }
 
-struct Notice: View {
-    var text: String
+/// What is needed now and then, behind “…”.
+struct MoreMenu<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: Content
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        Menu { content } label: {
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.muted).frame(width: 32, height: 28).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel(label)
+    }
+}
+
+/// Something is in the way, and what helps.
+struct Notice<Action: View>: View {
+    var text: String
+    @ViewBuilder var action: Action
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warn)
             Text(text).font(.system(size: 14)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+            if Action.self != EmptyView.self {
+                Spacer(minLength: 8)
+                action
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12).fill(Palette.warnBg))
     }
+}
+
+extension Notice where Action == EmptyView {
+    init(text: String) { self.init(text: text) { EmptyView() } }
 }
 
 /// A QR code to scan with the iPhone camera, black on white in either theme.

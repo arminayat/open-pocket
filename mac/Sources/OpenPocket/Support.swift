@@ -24,3 +24,10 @@ final class Box<T>: ObservableObject {
     @Published var value: T
     init(_ value: T) { self.value = value }
 }
+
+func count(_ items: Int, _ one: String, _ many: String) -> String { items == 1 ? "1 \(one)" : "\(items) \(many)" }
+
+extension String {
+    /// For the beginning of a sentence.
+    var startingSentence: String { prefix(1).uppercased() + dropFirst() }
+}

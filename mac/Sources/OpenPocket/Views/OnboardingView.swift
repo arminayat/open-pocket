@@ -44,7 +44,7 @@ struct OnboardingView: View {
         HStack(spacing: 16) {
             Logo().fixedSize().padding(.leading, 70)
             Spacer()
-            if SetupStep.tasks.contains(step) { progress.fixedSize() }
+            if !step.part.isEmpty { progress.fixedSize() }
             Spacer()
             Button(step == .done ? "Close" : "Set up later") { model.closeSetup() }
                 .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
@@ -55,7 +55,7 @@ struct OnboardingView: View {
 
     private var progress: some View {
         HStack(spacing: 6) {
-            ForEach(SetupStep.tasks, id: \.self) { task in
+            ForEach(step.part, id: \.self) { task in
                 let done = model.isDone(task)
                 let current = task == step
                 Button { model.setupStep = task } label: {
@@ -88,7 +88,13 @@ struct OnboardingView: View {
             switch step {
             case .welcome:
                 Button("Get started") { move(1) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
+            case .connect where model.isDone(step) && isChoosing:
+                onlyRecordings
+                Button("Set up dictation") { model.setUpDictation() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             case .done:
+                if isChoosing { onlyRecordings } else if model.settings.recordingsOnly {
+                    Button("Set up dictation") { model.setUpDictation() }.buttonStyle(SecondaryButtonStyle())
+                }
                 Button("Start using Open Pocket") { model.closeSetup() }
                     .buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
             default:
@@ -104,8 +110,15 @@ struct OnboardingView: View {
         .padding(.horizontal, 32).frame(height: 76)
     }
 
+    /// Recordings have what they need, dictation doesn't yet: not everyone wants it.
+    private var isChoosing: Bool { model.key != nil && !model.settings.recordingsOnly && !model.setupComplete }
+
+    private var onlyRecordings: some View {
+        Button("I only want my recordings") { model.useForRecordings() }.buttonStyle(SecondaryButtonStyle())
+    }
+
     private var footerHint: String? {
-        guard SetupStep.tasks.contains(step), !model.isDone(step) else { return nil }
+        guard !step.part.isEmpty, !model.isDone(step) else { return nil }
         switch step {
         case .connect: return "Continues once your Pocket is connected."
         case .mic, .accessibility: return "This step updates by itself."
@@ -114,8 +127,9 @@ struct OnboardingView: View {
     }
 
     private func move(_ by: Int) {
-        guard let next = SetupStep(rawValue: step.rawValue + by) else { return }
-        model.setupStep = next
+        let steps = [.welcome] + model.setupTasks + [.done]
+        guard let index = steps.firstIndex(of: step), steps.indices.contains(index + by) else { return }
+        model.setupStep = steps[index + by]
     }
 
     // MARK: Drawing
@@ -124,21 +138,23 @@ struct OnboardingView: View {
         switch step {
         case .welcome: return Illustration.welcome()
         case .account: return Illustration.account(saved: model.key != nil)
-        case .connect:
-            let connected = model.ble.status == .connected
-            let value = connected ? [shortName, model.ble.battery.map { "\($0)%" }].compactMap { $0 }.joined(separator: " · ")
-                : model.ble.status.label
-            return Illustration.connect(connected: connected, value: value)
+        case .connect: return connection
         case .mic: return Illustration.pocketMic(installed: model.micInstalled)
         // With Hex no hotkey is pressed, so the keys light up only once Accessibility is really allowed.
         case .accessibility: return Illustration.hotkey(model.settings.shortcut, allowed: model.accessibility)
         case .app:
             let app = model.settings.app
-            let detail = app.viaHex ? (model.dictation.hexState == .ready ? "Through its local API" : "Not ready yet")
+            let detail = !app.isChosen ? "None yet" : app.viaHex ? (model.dictation.hexState == .ready ? "Ready" : "Not ready yet")
                 : model.settings.shortcut?.display ?? "No hotkey yet"
-            return Illustration.dictationApp(appName: app.name, detail: detail, ready: model.dictationAppDone)
-        case .done: return Illustration.ready()
+            return Illustration.dictationApp(appName: app.isChosen ? app.name : "Dictation app", detail: detail, ready: model.dictationAppDone)
+        case .done: return model.setupComplete && !model.settings.recordingsOnly ? Illustration.ready() : connection
         }
+    }
+
+    private var connection: IsoScene {
+        let isConnected = model.ble.status == .connected
+        return Illustration.connect(connected: isConnected, value: isConnected
+            ? [shortName, model.ble.battery.map { "\($0)%" }].compactMap { $0 }.joined(separator: " · ") : model.ble.status.label)
     }
 
     private var shortName: String {

@@ -24,7 +24,7 @@ if ready; then
     exit 0
 fi
 if [[ "${1:-}" == --check ]]; then
-    echo "Pocket Mic is not ready. Check step 4 in Open Pocket." >&2
+    echo "Pocket Mic is not ready. See the step Install Pocket Mic in the setup of Open Pocket." >&2
     exit 1
 fi
 [[ $# == 0 ]] || exit 2

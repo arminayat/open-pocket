@@ -1,11 +1,11 @@
 import Foundation
 
-/// "Teach Open Pocket your taps": a guided session like last night's recordings.
+/// "Teach Open Pocket your taps": a guided session.
 ///
 /// Hold still → prompted 1/2/3 taps → swipes → grip and rub (must not count) → taps on each
 /// side. Each trial is scored live. The tap-spot taps train the location model, the scores
-/// give a suggested threshold, and the session (contact-mic MP3 + prompt timings, in the
-/// same layout as last night's sessions) can be kept on this Mac to improve the detector.
+/// give a suggested threshold, and the session (contact-mic MP3 + prompt timings) can be
+/// kept on this Mac to improve the detector.
 final class CalibrationRunner: ObservableObject {
     enum Section: Int, CaseIterable {
         case still, taps, swipes, notGestures, spots, results
@@ -59,7 +59,7 @@ final class CalibrationRunner: ObservableObject {
     @Published private(set) var heardOK = true
     @Published private(set) var secondsLeft = 0
     @Published private(set) var report: Report?
-    @Published var keepSession = true
+    @Published var keepSession = false
     @Published var applyThreshold = true
     @Published private(set) var savedMessage: String?
 
@@ -74,7 +74,7 @@ final class CalibrationRunner: ObservableObject {
     private var trialConfidence: [UUID: Double] = [:]
     private var falseConfidences: [Double] = []
 
-    // Session recording (last night's layout: audio.mp3, chunks.jsonl, session.json).
+    // Session recording: audio.mp3, chunks.jsonl, session.json.
     private var t0 = Date()
     private var audio = Data()
     private var chunkLines: [String] = []
@@ -298,14 +298,14 @@ final class CalibrationRunner: ObservableObject {
         if spotSamples.count >= 8 {
             try? LocationModel.saveUser(spotSamples)
             location.reload()
-            parts.append("Tap spots trained on \(spotSamples.count) of your taps")
+            parts.append("Learned from \(spotSamples.count) of your taps")
         }
         if applyThreshold {
             for i in rules.rules.indices { rules.rules[i].minConfidence = report.threshold }
             parts.append("actions set to \(Int(report.threshold * 100))%")
         }
         if keepSession, let dir = writeSession(device: device) {
-            parts.append("session kept in \(dir.lastPathComponent)")
+            parts.append("the sound is kept on this Mac")
             lastSessionDir = dir
         }
         savedMessage = parts.isEmpty ? "Nothing to save." : parts.joined(separator: "; ") + "."

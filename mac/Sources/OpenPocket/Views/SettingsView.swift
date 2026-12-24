@@ -3,13 +3,11 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
 
-    @StateObject private var showMicHelp = Box(false)
-
     private var keyDetail: String {
         if let e = model.keyError { return e }
         if model.candidate != nil { return "Trying the new key on your Pocket…" }
         guard let key = model.key else { return "No key yet. Sign in to find it." }
-        return [Keystore.masked(key), model.accountLabel].compactMap { $0 }.joined(separator: " · ") + " · in this Mac's Keychain"
+        return [Keystore.masked(key), model.accountLabel].compactMap { $0 }.joined(separator: " · ") + " · in this Mac’s Keychain"
     }
 
     private var keyMenuLabel: String {
@@ -58,7 +56,7 @@ struct SettingsView: View {
                     .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                     .disabled(model.signingIn || model.candidate != nil)
                 }
-                Row(title: "Release when this Mac locks", detail: "Lets Open Pocket on iPhone connect while you're away. Reconnects when you unlock.") {
+                Row(title: "Release when this Mac locks", detail: "Lets Open Pocket on iPhone connect while you’re away. Reconnects when you unlock.") {
                     Switch(isOn: Binding(get: { model.settings.releaseOnLock }, set: { model.settings.releaseOnLock = $0 }),
                            label: "Release when this Mac locks")
                 }
@@ -68,30 +66,15 @@ struct SettingsView: View {
                 }
             }
 
-            MicrophoneSettings()
-
-            RowGroup(title: "Dictation") {
-                Row(title: "Dictation app", detail: "Transcribes your voice. Open Pocket only hands it the audio.") {
-                    DictationAppMenu()
-                }
-                if model.settings.app.viaHex {
-                    Row(title: "Hex", detail: "Open Pocket asks Hex to dictate from Pocket Mic for each press. Your Hex microphone and shortcut stay as they are.") {
-                        HexSetup().frame(maxWidth: 300, alignment: .trailing)
+            if model.usesDictation {
+                MicrophoneSettings()
+                dictation
+            } else {
+                RowGroup(title: "Dictation") {
+                    Row(title: "Let your Pocket type for you", detail: "Press its button and talk, and the words appear where your cursor is. Until then, the button makes recordings.",
+                        showDivider: false) {
+                        Button("Set up dictation") { model.setUpDictation() }.buttonStyle(SecondaryButtonStyle(compact: true))
                     }
-                } else {
-                    Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.name). Click, then press the shortcut or tap either Option key.") {
-                        ShortcutRecorder(shortcut: Binding(get: { model.settings.shortcut }, set: { model.settings.shortcut = $0 }))
-                    }
-                    Row(title: "Hotkey style", detail: "Your Pocket presses stay the same either way.") {
-                        Segmented(selection: Binding(get: { model.settings.style }, set: { model.settings.style = $0 }),
-                                  options: HotkeyStyle.allCases.map { ($0, $0.label) })
-                    }
-                }
-                Row(title: "Reduce boominess", detail: "Cuts low rumble when the Pocket is close to your mouth.") {
-                    Switch(isOn: Binding(get: { model.settings.reduceBoom }, set: { model.settings.reduceBoom = $0 }), label: "Reduce boominess")
-                }
-                Row(title: "Pause dictation", detail: "Side-button presses just record on the Pocket.", showDivider: false) {
-                    Switch(isOn: Binding(get: { model.settings.paused }, set: { model.settings.paused = $0 }), label: "Pause dictation")
                 }
             }
 
@@ -109,17 +92,8 @@ struct SettingsView: View {
                 }
             }
 
-            RowGroup(title: "Recordings") {
-                Row(title: "From your iPhone", detail: model.recordings.available
-                    ? "Read only, from iCloud Drive › Open Pocket. Turn on iCloud sync in Open Pocket on your iPhone."
-                    : "This download can't open Open Pocket's iCloud folder; the TestFlight build can.", showDivider: false) {
-                    if model.recordings.available {
-                        Button("Open") { model.pane = .recordings }.buttonStyle(SecondaryButtonStyle(compact: true))
-                    } else {
-                        Text("TestFlight only").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.faint)
-                    }
-                }
-            }
+            RecordingSettings(model: model.recordings, store: model.recordings.store, export: model.recordings.export)
+            AssistantSettings(access: model.recordings.assistants)
 
             RowGroup(title: "General") {
                 Row(title: "Open at login", detail: model.settings.loginError ?? "Starts in the menu bar with the window closed.") {
@@ -128,29 +102,17 @@ struct SettingsView: View {
                 Row(title: "Show in the Dock", detail: "The menu-bar icon always opens this window.") {
                     Switch(isOn: Binding(get: { model.settings.showInDock }, set: { model.settings.showInDock = $0 }), label: "Show in the Dock")
                 }
-                Row(title: "Pocket Mic", detail: model.micInstalled
-                    ? "Virtual microphone · ready" + (PocketMicDriver.installedVersion.map { " · \($0)" } ?? "")
-                    : "Virtual microphone · not detected") {
-                    if Distribution.appStore {
-                        Button("Setup help") { showMicHelp.value = true }
-                            .buttonStyle(SecondaryButtonStyle(compact: true))
-                            .sheet(isPresented: $showMicHelp.value) {
-                                VStack(alignment: .leading, spacing: 16) {
-                                    Text("Pocket Mic").font(Typeface.serif(26))
-                                    PocketMicSetup()
-                                    HStack {
-                                        Spacer()
-                                        Button("Done") { showMicHelp.value = false }.keyboardShortcut(.defaultAction)
-                                    }
-                                }
-                                .padding(24).frame(width: 560)
-                            }
-                    } else {
-                        Button(model.micInstalled ? "Reinstall" : "Install") { model.installMic() }
-                            .buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.installing)
+                if model.micInstalled {
+                    Row(title: "Pocket Mic", detail: "The virtual microphone your dictation app listens to" + (PocketMicDriver.installedVersion.map { " · \($0)" } ?? "")) {
+                        if Distribution.appStore {
+                            Text("Ready").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.chipGreenText)
+                        } else {
+                            Button("Reinstall") { model.installMic() }.buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.installing)
+                        }
                     }
                 }
-                Row(title: "Accessibility", detail: model.accessibility ? "Allowed. Needed to press the dictation app's hotkey." : "Needed to press the dictation app's hotkey.", showDivider: false) {
+                Row(title: "Accessibility", detail: model.usesDictation && !model.settings.app.viaHex ? "Needed to press \(model.settings.app.name)’s hotkey." : "Only gestures that press keys need it.",
+                    showDivider: false) {
                     if model.accessibility {
                         Text("Allowed").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.chipGreenText)
                     } else {
@@ -165,6 +127,31 @@ struct SettingsView: View {
 
             Text("Open Pocket for Mac 0.1.0 · unofficial, not affiliated with the maker of Pocket")
                 .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
+        }
+    }
+
+    private var dictation: some View {
+        RowGroup(title: "Dictation") {
+            Row(title: "Dictation app", detail: "Turns your voice into text. Open Pocket only hands it the audio.") { DictationAppMenu() }
+            if model.settings.app.viaHex {
+                Row(title: "Hex", detail: "Open Pocket asks Hex to listen to your Pocket for each press. Your Hex microphone and shortcut stay as they are.") {
+                    HexSetup().frame(maxWidth: 300, alignment: .trailing)
+                }
+            } else {
+                Row(title: "Its hotkey", detail: "Same as in \(model.settings.app.called). Click, then press the shortcut or tap either Option key.") {
+                    ShortcutRecorder(shortcut: Binding(get: { model.settings.shortcut }, set: { model.settings.shortcut = $0 }))
+                }
+                Row(title: "Hotkey style", detail: "As in \(model.settings.app.called). Nothing changes for your Pocket’s button.") {
+                    Segmented(selection: Binding(get: { model.settings.style }, set: { model.settings.style = $0 }),
+                              options: HotkeyStyle.allCases.map { ($0, $0.label) })
+                }
+            }
+            Row(title: "Reduce boominess", detail: "Cuts low rumble when the Pocket is close to your mouth.") {
+                Switch(isOn: Binding(get: { model.settings.reduceBoom }, set: { model.settings.reduceBoom = $0 }), label: "Reduce boominess")
+            }
+            Row(title: "Pause dictation", detail: "Until you go on, your Pocket’s button makes recordings.", showDivider: false) {
+                Switch(isOn: Binding(get: { model.settings.paused }, set: { model.settings.paused = $0 }), label: "Pause dictation")
+            }
         }
     }
 }

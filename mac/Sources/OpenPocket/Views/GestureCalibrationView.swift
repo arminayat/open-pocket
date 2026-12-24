@@ -9,7 +9,7 @@ struct GestureCalibrationView: View {
     var body: some View {
         Page {
             VStack(alignment: .leading, spacing: 4) {
-                Button("‹ Playground") {
+                Button("‹ Gestures") {
                     if cal.isCollecting { cal.stop() }
                     model.pane = .gestures
                 }
@@ -205,19 +205,18 @@ struct GestureCalibrationView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    Switch(isOn: Binding(get: { cal.keepSession }, set: { cal.keepSession = $0 }), label: "Keep this session")
-                    Text("Keep this session to improve detection").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Switch(isOn: Binding(get: { cal.keepSession }, set: { cal.keepSession = $0 }), label: "Keep the sound of this practice")
+                    Text("Keep the sound of this practice").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
                 }
-                Text("Saves the contact-mic recording and the prompt timings on this Mac, the same way last night's tests were recorded. Nothing is uploaded. You can open the folder and share it if you want to.")
+                Text("It stays on this Mac, so you can send it to us if taps aren’t recognized. Nothing is uploaded.")
                     .font(.system(size: 13)).foregroundStyle(Palette.muted).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 54)
-                Button("Show the sessions folder") {
-                    try? FileManager.default.createDirectory(at: CalibrationRunner.sessionsDir, withIntermediateDirectories: true)
-                    NSWorkspace.shared.open(CalibrationRunner.sessionsDir)
+                if FileManager.default.fileExists(atPath: CalibrationRunner.sessionsDir.path) {
+                    Button("Show what was kept") { NSWorkspace.shared.open(CalibrationRunner.sessionsDir) }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
+                        .padding(.leading, 54)
                 }
-                .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
-                .padding(.leading, 54)
             }
             .padding(.horizontal, 20).padding(.vertical, 18)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -16,10 +16,10 @@ struct GestureActionsView: View {
         Page {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Button("‹ Playground") { model.pane = .gestures }
+                    Button("‹ Gestures") { model.pane = .gestures }
                         .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
                     Text("Gesture actions").font(Typeface.serif(44)).foregroundStyle(Palette.ink)
-                    Text("Pick a gesture, the app it's for, how sure Open Pocket must be, and what happens.")
+                    Text("Pick a gesture, the app it’s for, how sure Open Pocket must be, and what happens.")
                         .font(.system(size: 15)).foregroundStyle(Palette.muted)
                 }
                 Spacer()
@@ -51,7 +51,7 @@ struct GestureActionsView: View {
                     .background(RoundedRectangle(cornerRadius: 16).fill(Palette.background))
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.border))
-                    Text("The most specific action wins: an app's own actions replace ones for any app, and one for the top beats one for anywhere. Actions only run while gestures are on, in call mode.")
+                    Text("The most specific action wins: an app’s own actions replace ones for any app, and one for the top beats one for anywhere. Actions only run while gestures are on, in call mode.")
                         .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -148,7 +148,7 @@ struct GestureActionsView: View {
                           options: [("any", "Anywhere")] + TapLocation.allCases.map { ($0.rawValue, $0.label) })
                     .disabled(rule.gesture == .swipe)
                     .opacity(rule.gesture == .swipe ? 0.5 : 1)
-                note(rule.gesture == .swipe ? "Swipes have no location: direction and position couldn't be told apart."
+                note(rule.gesture == .swipe ? "Swipes have no location: direction and position couldn’t be told apart."
                      : rule.location == nil ? "Anywhere ignores where you tap, so only the gesture has to be sure."
                      : "Both the gesture and the \(rule.location!.rawValue) have to reach the threshold.")
             }
@@ -178,7 +178,7 @@ struct GestureActionsView: View {
                 }
                 note(actionNote(rule.action.kind))
                 if case .keys(let s) = rule.action, let s, s == model.settings.shortcut {
-                    Text("This is your dictation hotkey. A gesture would start \(model.settings.app.name) with the Mac's own mic, because gestures only run in call mode.")
+                    Text("This is your dictation hotkey. A gesture would start \(model.settings.app.called) with the Mac’s own mic, because gestures only run in call mode.")
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.warn)
                         .fixedSize(horizontal: false, vertical: true)
                 }

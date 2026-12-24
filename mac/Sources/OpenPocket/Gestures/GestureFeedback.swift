@@ -20,7 +20,7 @@ final class GestureFeedback {
             tone.play()
         }
         guard banner else { return }
-        let title = ran ? event.outcome.text : "Didn't run: \(event.outcome.text)"
+        let title = ran ? event.outcome.text : "Didn’t run: \(event.outcome.text)"
         let detail = [event.kind.label, event.app].compactMap { $0 }.joined(separator: " in ")
         present(GestureBanner(glyph: event.kind.glyph, title: title, detail: detail, ran: ran))
     }

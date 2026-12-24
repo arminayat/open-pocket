@@ -88,9 +88,7 @@ enum Hotkey {
     static func openAccessibilitySettings() {
         // Adds Open Pocket to the list (and asks once) so the person only has to turn it on.
         _ = CGRequestPostEventAccess()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+        SystemSettings.accessibility.open()
     }
 
     static func keyboardEvent(_ s: Shortcut, down: Bool) -> CGEvent? {

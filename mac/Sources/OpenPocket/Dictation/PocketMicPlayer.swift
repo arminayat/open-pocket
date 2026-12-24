@@ -98,14 +98,14 @@ final class PocketMicPlayer {
 
     func start(device: AudioDeviceID, format: AVAudioFormat, reduceBoom: Bool) throws {
         guard let unit = engine.outputNode.audioUnit else {
-            throw NSError(domain: "OpenPocket", code: 1, userInfo: [NSLocalizedDescriptionKey: "No audio output unit"])
+            throw NSError(domain: "OpenPocket", code: 1, userInfo: [NSLocalizedDescriptionKey: "The sound couldn’t go to Pocket Mic."])
         }
         var dev = device
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                           &dev, UInt32(MemoryLayout<AudioDeviceID>.size))
         guard status == noErr else {
             throw NSError(domain: "OpenPocket", code: Int(status),
-                          userInfo: [NSLocalizedDescriptionKey: "Could not route audio to Pocket Mic (\(status))"])
+                          userInfo: [NSLocalizedDescriptionKey: "The sound couldn’t go to Pocket Mic (\(status))."])
         }
         lowCut.bands[0].bypass = !reduceBoom
         engine.connect(player, to: lowCut, format: format)

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 /// The person's real home folder. In the App Sandbox `homeDirectoryForCurrentUser` is the app's
@@ -9,6 +10,21 @@ let userHome: URL = {
     return FileManager.default.homeDirectoryForCurrentUser
 }()
 
+/// The Hex app itself.
+enum HexApp {
+    static var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "anomaly.hex") }
+
+    static func open() {
+        guard let url else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        // It works from the menu bar; the person stays in Open Pocket.
+        configuration.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+    }
+
+    static func get() { NSWorkspace.shared.open(URL(string: "https://anoma.ly/hex/")!) }
+}
+
 /// Drives Hex (anoma.ly/hex) through its local API instead of a hotkey: `POST /control` on
 /// 127.0.0.1 with the bearer token from Hex's owner-only `local-api.json` (wire format version 6,
 /// github.com/anomalyco/hex docs/cli.md). Open Pocket asks Hex to dictate from Pocket Mic for that
@@ -16,7 +32,8 @@ let userHome: URL = {
 /// system default input stay as they are, and no key is pressed. History is only read.
 enum HexControl {
     enum State: Equatable {
-        /// Hex isn't installed or running (no discovery file, or nothing answers).
+        case notInstalled
+        /// No discovery file, or nothing answers.
         case notRunning
         /// Running, but the lab that lets Open Pocket pick the microphone is off.
         case needsMicLab
@@ -25,6 +42,8 @@ enum HexControl {
 
     struct Failure: LocalizedError {
         let message: String
+        /// Hex itself can't work right now, so the next try would fail as well.
+        var isAboutHex = false
         var errorDescription: String? { message }
     }
 
@@ -37,13 +56,13 @@ enum HexControl {
     static func dictationModel() async throws -> (id: String, language: String) {
         let model = try await send(["command": "status"])["model"] as? [String: Any]
         guard let id = model?["id"] as? String, !id.isEmpty else {
-            throw Failure(message: "Hex has no speech model yet. Choose one in Hex.")
+            throw Failure(message: "Hex has no speech model yet. Choose one in Hex.", isAboutHex: true)
         }
         return (id, model?["language"] as? String ?? "auto")
     }
 
     static func state() async -> State {
-        guard let reply = try? await send(["command": "status"]) else { return .notRunning }
+        guard let reply = try? await send(["command": "status"]) else { return HexApp.url == nil ? .notInstalled : .notRunning }
         let labs = reply["labs"] as? [String] ?? []
         return labs.contains("dictation-mic") ? .ready : .needsMicLab
     }
@@ -71,9 +90,9 @@ enum HexControl {
         let code = reply["code"] as? String ?? ""
         switch code {
         case "disabled":
-            throw Failure(message: "Hex needs Labs › Pick the microphone from the CLI. Turn it on in Open Pocket's Setup.")
+            throw Failure(message: "Hex needs Labs › Pick the microphone from the CLI. Turn it on in Open Pocket’s Setup.")
         case "not-found":
-            throw Failure(message: "Hex can't find Pocket Mic. Check that it's installed in Setup.")
+            throw Failure(message: "Hex can’t find Pocket Mic. Check that it’s installed in Setup.")
         default:
             throw Failure(message: "Hex refused: \(reply["message"] as? String ?? code)")
         }
@@ -87,7 +106,7 @@ enum HexControl {
         let url = folder.appendingPathComponent("local-api.json")
         guard let data = try? Data(contentsOf: url), let d = try? JSONDecoder().decode(Discovery.self, from: data),
               (1...65535).contains(d.port), !d.token.isEmpty else {
-            throw Failure(message: "Hex isn't running. Open Hex, then try again.")
+            throw Failure(message: "Hex isn’t running. Open Hex, then try again.", isAboutHex: true)
         }
         return d
     }
@@ -99,7 +118,7 @@ enum HexControl {
                                              contentType: "application/json", timeout: 12)
         guard status == 200, let reply else {
             let code = reply?["code"] as? String ?? "HTTP \(status)"
-            throw Failure(message: "Hex didn't accept the request (\(code)). Update Hex, then try again.")
+            throw Failure(message: "Hex didn’t accept the request (\(code)). Update Hex, then try again.", isAboutHex: true)
         }
         return reply
     }
@@ -118,7 +137,9 @@ enum HexControl {
         let data: Data
         let response: URLResponse
         do { (data, response) = try await session.data(for: request) }
-        catch { throw Failure(message: "Hex isn't answering. Open Hex, then try again.") }
+        catch is CancellationError { throw CancellationError() }
+        catch let error as URLError where error.code == .cancelled { throw CancellationError() }
+        catch { throw Failure(message: "Hex isn’t answering. Open Hex, then try again.", isAboutHex: true) }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         return (status, (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
     }

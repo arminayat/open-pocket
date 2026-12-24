@@ -40,17 +40,17 @@ enum PocketMicDriver {
         Use the Install Pocket Mic button in Open Pocket’s Set up screen. If you cannot control the app, guide me through that click. Verify that system_profiler SPAudioDataType lists Pocket Mic with input and output channels.
         """
         return """
-        Help me finish step 4, Install Pocket Mic, in Open Pocket for Mac. Only work on Pocket Mic. If it is already working, leave it alone. Warn me before interrupting audio.
+        Help me finish the step Install Pocket Mic in the setup of Open Pocket for Mac. Only work on Pocket Mic. If it is already working, leave it alone. Warn me before interrupting audio.
         \(action)
         Let me approve the macOS administrator dialog myself. Never ask for a password or Pocket key in chat. Do not download anything or change other drivers, permissions or my default audio devices.
-        Confirm that Pocket Mic is available for both input and output. Check that step 4 turns green if you can see the app. If anything fails, report the exact error and the safest next step. Do not claim live dictation works without testing it.
+        Confirm that Pocket Mic is available for both input and output. Check that the step turns green if you can see the app. If anything fails, report the exact error and the safest next step. Do not claim live dictation works without testing it.
         """
     }
 
     /// The sandboxed build only offers the user-run installer in PocketMicSetup.
     static func install() -> String? {
         guard !Distribution.appStore else { return "Use the Pocket Mic setup instructions." }
-        guard let source = bundled?.path else { return "This build doesn't include Pocket Mic." }
+        guard let source = bundled?.path else { return "This build doesn’t include Pocket Mic." }
         let shell = [
             "rm -rf \(quote(installedPath))",
             "cp -R \(quote(source)) /Library/Audio/Plug-Ins/HAL/",

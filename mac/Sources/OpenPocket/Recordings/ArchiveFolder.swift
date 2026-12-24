@@ -2,9 +2,9 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// The folder the library lives in: the iCloud container's `Documents/`, or (for checks) a local folder laid
-/// out the same way. Read only: it never creates, renames, moves or deletes anything there; it only asks
-/// iCloud to download files to this Mac. Use from one queue at a time.
+/// Reads the folder the library lives in: the iCloud container's `Documents/`, or a local folder laid out the same way.
+/// It changes nothing there (`LibraryWriter` does); it only asks iCloud to download files to this Mac. `list` and `read`
+/// belong on one queue; the rest can be used from anywhere.
 final class ArchiveFolder {
     let root: URL
     private let files = FileManager.default
@@ -33,9 +33,9 @@ final class ArchiveFolder {
                     if level < 2 && RecordingArchive.validComponent(name) { visit(child, prefix: path, level: level + 1) }
                 } else if RecordingArchive.archivePath(path) != nil {
                     let target = url(path)
-                    let stamp = "\(values.fileSize ?? -1)|\(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
                     out[path] = ArchiveFile(path: path, downloaded: !placeholder && Self.isDownloaded(target),
-                                            conflict: !placeholder && Self.hasConflict(target), stamp: stamp)
+                                            conflict: !placeholder && Self.hasConflict(target), stamp: Self.stamp(values),
+                                            modified: values.contentModificationDate)
                 }
             }
         }
@@ -57,6 +57,16 @@ final class ArchiveFolder {
         }
         cache[path] = (file.stamp, data)
         return .data(data)
+    }
+
+    /// What a document said when it was last read, although it may be only in iCloud by now. On the queue that reads.
+    func known(_ path: String) -> Data? {
+        guard let hit = cache[path], let values = try? url(path).resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return nil }
+        return hit.stamp == Self.stamp(values) ? hit.data : nil
+    }
+
+    private static func stamp(_ values: URLResourceValues) -> String {
+        "\(values.fileSize ?? -1)|\(values.contentModificationDate?.timeIntervalSince1970 ?? 0)"
     }
 
     func isDownloaded(_ path: String) -> Bool { Self.isDownloaded(url(path)) }
@@ -133,7 +143,8 @@ final class ICloudWatcher {
     var onChange: (() -> Void)?
 
     func start() {
-        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        // Recordings, and the notes devices leave each other next to them.
+        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryUbiquitousDataScope]
         query.predicate = NSPredicate(format: "%K LIKE '*'", NSMetadataItemFSNameKey)
         query.notificationBatchingInterval = 1
         for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {

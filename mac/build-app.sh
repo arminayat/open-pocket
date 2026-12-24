@@ -37,7 +37,7 @@ cp Info.plist "$APP/Contents/Info.plist"
 [[ -z "${BUILD_NUMBER:-}" ]] || plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$APP/Contents/Info.plist"
 cp -R "$DRIVER" "$APP/Contents/Resources/"
 cp Resources/AppIcon.icns Resources/Fonts/InstrumentSerif-Regular.ttf Resources/Fonts/OFL.txt \
-  Resources/location-samples-default.json "$APP/Contents/Resources/"
+  Resources/location-samples-default.json Resources/claude-extension.js "$APP/Contents/Resources/"
 
 if [[ "${APP_STORE:-}" == 1 ]]; then
   cp Resources/install-pocket-mic.sh "$APP/Contents/Resources/"
@@ -48,8 +48,9 @@ if [[ "$IDENTITY" == - ]]; then
 else
   SIGN=(--force --sign "$IDENTITY" --options runtime --timestamp)
 fi
-APP_SIGN=("${SIGN[@]}")
-[[ "${APP_STORE:-}" != 1 ]] || APP_SIGN+=(--entitlements OpenPocket-AppStore.entitlements)
+ENTITLEMENTS=OpenPocket.entitlements
+[[ "${APP_STORE:-}" != 1 ]] || ENTITLEMENTS=OpenPocket-AppStore.entitlements
+APP_SIGN=("${SIGN[@]}" --entitlements "$ENTITLEMENTS")
 # Inside out: the driver first, then the app that seals it.
 codesign "${SIGN[@]}" "$APP/Contents/Resources/Pocket Mic.driver"
 codesign "${APP_SIGN[@]}" "$APP"

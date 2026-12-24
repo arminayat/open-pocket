@@ -44,6 +44,8 @@ enum Palette {
     static let orangeRing = Color.dyn(0xFBDCCD, 0x5A2A18)
     static let listeningBg = Color.dyn(0xFFF4EE, 0x34201A)
     static let listeningBorder = Color.dyn(0xF6D3C2, 0x6B3420)
+    /// Recording, and what can't be taken back.
+    static let record = Color.dyn(0xC22F22, 0xF0564A)
     static let barIdle = Color.dyn(0xF2C3AC, 0x6B3420)
 
     static let illustrationBg = Color.dyn(0xF6F6F7, 0x242427)
@@ -52,6 +54,11 @@ enum Palette {
     static let link = Color.dyn(0x0B63CE, 0x5AA2FF)
     static let warn = Color.dyn(0xA14A00, 0xF59E0B)
     static let warnBg = Color.dyn(0xFFF3E6, 0x3A2A14)
+
+    private static let speakers = [Color.dyn(0x1D4ED8, 0x93C5FD), .dyn(0xB45309, 0xFCD34D), .dyn(0x047857, 0x6EE7B7),
+                                   .dyn(0xBE185D, 0xF9A8D4), .dyn(0x6D28D9, 0xC4B5FD), .dyn(0x0E7490, 0x67E8F9)]
+    /// The same colour for the same speaker number as on the iPhone.
+    static func speaker(_ number: Int) -> Color { speakers[number % speakers.count] }
 }
 
 enum Typeface {
@@ -129,6 +136,28 @@ struct Row<Trailing: View>: View {
             .padding(.horizontal, 16).padding(.vertical, 12)
             if showDivider { Rectangle().fill(Palette.divider).frame(height: 1) }
         }
+    }
+}
+
+/// One step of a sheet that leads through another app: what to do there, and a button that helps with it.
+struct StepRow<Trailing: View>: View {
+    /// Nil for another way to do the step before.
+    var number: Int?
+    var title: String
+    var detail: String
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(number.map(String.init) ?? "").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
+                .frame(width: 24, height: 24).background(Circle().fill(number == nil ? .clear : Palette.segment)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text(detail).font(.system(size: 13)).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            trailing
+        }
+        .padding(14)
     }
 }
 

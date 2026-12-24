@@ -19,6 +19,11 @@ enum History {
         UserDefaults.standard.set(Array(all.suffix(100)), forKey: key)
     }
 
+    /// When each of them began.
+    static var starts: [Date] {
+        (UserDefaults.standard.array(forKey: key) as? [[Double]] ?? []).compactMap { $0.first.map(Date.init(timeIntervalSince1970:)) }
+    }
+
     enum Source { case none, openWhispr, hex }
 
     static func recent(limit: Int = 6, source: Source) -> [DictationEntry] {

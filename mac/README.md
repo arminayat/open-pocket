@@ -1,18 +1,20 @@
 # Open Pocket for Mac
 
-Use your Pocket as a microphone for dictation, tap it to run shortcuts, or listen to recordings synced from your iPhone. Click the menu-bar icon to open the window. Right-click for quick actions.
+Use your Pocket as a microphone for dictation, tap it to run shortcuts, and keep, read and search everything it records. Click the menu-bar icon to open the window. Right-click for quick actions.
 
-[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Set up](#set-up) · [Repair Pocket Mic](#repair-pocket-mic) · [Test dictation](#test-dictation) · [Build and run](#build-and-run)
+[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Set up](#set-up) · [Dictation](#test-dictation) · [Gestures](#gestures) · [Recordings](#recordings) · [Repair Pocket Mic](#repair-pocket-mic) · [Build and run](#build-and-run)
 
 | macOS 14 or later | TestFlight | Local or Developer ID build |
 | --- | --- | --- |
-| Pocket Mic | Agent prompt or one Terminal command | Click **Install Pocket Mic** and approve the administrator prompt |
-| Recordings from iCloud | Read-only access | Unavailable |
+| Pocket Mic | One Terminal command, or a prompt for an AI agent | Click **Install Pocket Mic** and approve the administrator prompt |
+| Recordings | In iCloud Drive, shared with your iPhone and other Macs | On this Mac only |
 | Gestures | Hotkeys, media keys, apps and Shortcuts | Also supports shell commands |
 
 ## Set up
 
-The first launch opens a five-step setup: **Account**, **Connect**, **Pocket Mic**, **Dictation app** and **Accessibility** (optional with Hex: only gesture actions that press keys need it). Each step has a drawing of what it does and turns green when it's done. Everything happens on the Mac, so you don't need the iPhone app. Click a step in the bar at the top to jump to it. **Set up later** closes the setup. Reopen it from **Set up** in the sidebar or **Settings → Run setup again**. A Mac that an earlier build already set up skips it.
+The first launch opens the setup. Recordings need two steps, **Account** and **Connect**. Then choose **I only want my recordings**, or **Set up dictation** for three more: **Pocket Mic**, **Dictation app** and **Accessibility**. Each step has a drawing of what it does and turns green when it’s done. Everything happens on the Mac, so you don’t need the iPhone app.
+
+Click a step in the bar at the top to jump to it. **Set up later** closes the setup. Reopen it from **Set up** in the sidebar, or with **Run setup again** at the end of **Settings**. The **Dictate** page offers dictation later, too. A Mac that an earlier build already set up skips the setup.
 
 ![The Account step with Sign in to Pocket and a drawing of the key](../docs/images/mac-setup.png)
 
@@ -20,15 +22,15 @@ The first launch opens a five-step setup: **Account**, **Connect**, **Pocket Mic
    - **Pair my Pocket** needs no account. Hardware-reset the recorder first: triple-click the side button so the light blinks red, then hold it until the red blinking stops and the light pulses blue. The Mac sends a new random key, which a reset Pocket keeps. The official app can’t connect until you pair the recorder there again.
    - **Paste key** takes the key from Open Pocket on iPhone, after **Settings → Open Pocket for Mac → Copy key** there. Universal Clipboard requires the same Apple Account and Handoff. You can also type the key and click **Save key**.
 
-   A sign-in or pairing key is saved only once the recorder accepts it, so the step turns green when the recorder connects. The TestFlight build then shares the key through iCloud Keychain. Your other Macs and Open Pocket on iPhone (same Apple Account, iCloud Keychain on) get it without any of these steps.
-2. **Connect.** Allow Bluetooth, keep the recorder close and press its button once if it’s asleep. Pocket connects to one device at a time. Disconnect it in Open Pocket on iPhone (**⋯ → Disconnect**) and quit the official Pocket app first. The step turns green when the battery level appears.
+   A key from signing in or pairing is saved only once the recorder accepts it, so the step turns green when the recorder connects. A pasted or typed key replaces a working one only once the recorder accepts it, too. The TestFlight build then shares the key through iCloud Keychain. Your other Macs and Open Pocket on iPhone (same Apple Account, iCloud Keychain on) get it without any of these steps.
+2. **Connect.** Allow Bluetooth, keep the recorder close and press its side button once if it’s asleep. It talks to one device at a time: close the official Pocket app. If your iPhone has Open Pocket, turn on **Share Pocket with my Mac** in its settings, then close it. The step turns green once your Pocket is connected.
 3. **Pocket Mic.** Install the virtual microphone as described [below](#install-pocket-mic).
-4. **Dictation app.** Choose your app and its hotkey, as in [Test dictation](#test-dictation), or set up [Hex](#hex).
+4. **Dictation app.** Choose the app you have and its hotkey, as in [Test dictation](#test-dictation). If you have none, get [Hex](#hex).
 5. **Accessibility.** Click **Open System Settings** and turn on Open Pocket under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press your dictation app’s hotkey. [Hex](#hex) doesn’t need it, so with Hex the step is optional: allow it only for gesture actions that press keys, or click **Skip**.
 
-Open Pocket contacts Pocket’s servers only while you sign in. It asks once for your account ID, keeps the derived key and discards the sign-in. Keep the key private, because anyone with it can connect to your recorder. Open Pocket clears the clipboard after a successful paste. To replace the key, use the **Key** menu in **Settings → Recorder**. If the connection stalls, use **Reconnect** in the same section.
+Open Pocket contacts Pocket’s servers only while you sign in. It asks once for your account ID, keeps the derived key and discards the sign-in. Keep the key private, because anyone with it can connect to your recorder. After **Paste key**, Open Pocket clears the clipboard. To replace the key, use the **Key** menu in **Settings → Recorder**. If the connection stalls, use **Reconnect** in the same section.
 
-TestFlight builds 202612180951 to 202612181030 offer the same choices on a single **Set up** page. Earlier builds start with **My iPhone is connected** instead of sign-in. In Open Pocket on iPhone, tap **Settings → Open Pocket for Mac → Copy key**, then click **Paste key** on the Mac.
+In the public beta (build 202612232013) the same five steps follow one after another.
 
 Already have a device key from the [CLI](../cli/README.md#the-session-key)? Type it under **Other ways to add the key** and click **Save key**. The Mac accepts 8–64 printable ASCII characters excluding spaces and `&`. TestFlight keeps its own Keychain item.
 
@@ -38,20 +40,19 @@ Pocket Mic is the virtual microphone that carries the recorder’s audio to your
 
 For a **local or Developer ID build**, click **Install Pocket Mic** in the setup’s Pocket Mic step and approve the prompt.
 
-In **TestFlight**, pick either method in the Pocket Mic step. If you see **Show Pocket Mic in Finder** instead, follow the [older build instructions](#older-builds).
+In **TestFlight**, click **Copy command & open Terminal**, press **⌘V**, then Return, and enter your Mac password when macOS asks. **See the command** shows exactly what will run. If you see **Show Pocket Mic in Finder** instead, follow the [older build instructions](#older-builds).
 
-- **Copy agent prompt** — Paste the prompt into an agent with permission to run local commands. It asks the agent to run the bundled installer, check the device and explain any error. Never paste your administrator password or recorder key into chat.
-- **Copy command & open Terminal** — Press **⌘V**, then Return in Terminal. **View command** shows exactly what will run.
+Or let an AI agent do it: open **Or let an AI agent do it**, click **Copy the prompt** and paste it into an agent that can run commands on this Mac. The prompt asks it to run the bundled installer, check the device and explain any error. Enter your password only in the macOS dialog, and never paste your recorder key into a chat.
 
-Approve the macOS administrator dialog yourself. The installer checks for a working device first. If installation is needed, it verifies the signature of the bundled driver, backs up an existing Pocket Mic driver or Finder alias, installs the copy and reloads Core Audio. No Finder drag or reboot is needed.
+The installer checks for a working device first. If installation is needed, it verifies the signature of the bundled driver, backs up an existing Pocket Mic driver or Finder alias, installs the copy and reloads Core Audio. No Finder drag or reboot is needed.
 
-![The Pocket Mic step with the agent prompt and Terminal options](../docs/images/mac-pocket-mic.png)
+![The Pocket Mic step with three instructions and the button that opens Terminal](../docs/images/mac-pocket-mic.png)
 
 ## Repair Pocket Mic
 
-If the Pocket Mic step stays gray, use **Settings → General → Pocket Mic → Setup help**. The installer can repair a Finder alias left by a previous build. It stops if it finds an unexpected file or symbolic link. Leave that item in place and include the error in your feedback.
+If the Pocket Mic step stays gray, open it again with **Set up** in the sidebar and run the installer once more. It can repair a Finder alias left by a previous build. It stops if it finds an unexpected file or symbolic link. Leave that item in place and include the error in your feedback.
 
-For a read-only check, expand **View command** and append ` --check` to the command in Terminal. A working installation reports that Pocket Mic is ready for input and output. Confirm that **System Settings → Sound → Input** lists **Pocket Mic**. Keep your usual input selected. [Test dictation](#test-dictation) separately.
+For a read-only check, open **See the command**, run it with ` --check` at the end. A working installation reports that Pocket Mic is ready for input and output. Confirm that **System Settings → Sound → Input** lists **Pocket Mic**. Keep your usual input selected. [Test dictation](#test-dictation) separately.
 
 ### Older builds
 
@@ -93,17 +94,19 @@ The first line should start with `d` for directory. The second command should id
 
 ![Dictate showing the connected recorder, configured hotkey and Pocket Mic status](../docs/images/mac-dictate.png)
 
-Open Pocket also switches back when it quits. After a crash, it switches back the next time it opens. If pressing the button only starts a recording, turn off **Pause dictation**. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
+Open Pocket also switches back when it quits. After a crash, it switches back the next time it opens.
+
+If something dictation needs is missing, such as a closed Hex, the Pocket’s button makes a recording instead. A notification says so, and the **Dictate** page says what to do. **Pause dictation** does the same on purpose. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
 
 ### Hex
 
 [Hex](https://anoma.ly/hex/) works without a hotkey. Choose **Hex** as the dictation app: Open Pocket asks the running Hex, through Hex’s local API on this Mac, to dictate from **Pocket Mic** for each press and to stop on the next. Hex pastes the text as usual. Your Hex microphone, shortcut and the Mac’s default input stay as they are, so **Settings → Microphone** has nothing to switch, and Open Pocket needs no Accessibility permission for it. The first time, click **Turn it on in Hex** in the setup’s Dictation app step: it turns on Hex’s **Labs › Pick the microphone from the CLI**, which lets Open Pocket name the microphone. Hex must be running.
 
-In **Recordings**, a recording the iPhone hasn’t transcribed offers **Transcribe with Hex**. Hex transcribes it offline with the speech model you dictate with. The transcript stays on this Mac; it isn’t added to the iPhone’s library.
+Hex can also [transcribe your recordings](#transcripts). Dictation always goes first.
 
 ## Gestures
 
-Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, then tap twice for play/pause or three times for the next track. **Pocket keeps a recording while gestures are on.** Turn them off when you finish.
+Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, then tap twice for play/pause or three times for the next track. **Pocket keeps a recording while gestures are on.** Turn them off when you finish. If it is recording already, gestures wait until that recording ends.
 
 ![Gestures showing a tap location, confidence and the resulting action](../docs/images/mac-gestures.png)
 
@@ -113,11 +116,13 @@ Switch to **Call** mode to use the contact microphone. Turn on **Gestures**, the
   - **Presentation remote**, in Keynote and PowerPoint: 2 taps for the next slide and 3 taps for the previous one.
   - **Meeting controls**: 2 taps mute or unmute in Zoom (⇧⌘A), Microsoft Teams (⇧⌘M) and Slack huddles (⇧⌘Space). 3 taps turn the camera on or off in Zoom (⇧⌘V) and Teams (⇧⌘O). If you changed these shortcuts in the meeting app, edit the actions to match.
 - When an action runs, Open Pocket plays a quiet tick and shows what ran at the top of the screen. A failed action plays a low tone and shows why. Turn either off in **Settings → Gestures**.
-- **Teach Open Pocket your taps** takes about two minutes. Follow the prompts for taps, swipes, grip and rubbing, then tap each side six times. The app trains a location model and suggests a threshold. You can choose to keep the session audio and prompt timings locally.
+- **Teach your taps** takes about two minutes. Follow the prompts for taps, swipes, grip and rubbing, then tap each side six times. Open Pocket learns where you tap and suggests how sure it has to be. **Keep the sound of this practice** is off. Turn it on if you want to send us the sound because taps aren’t recognized.
 
 ## Share the Pocket with your iPhone
 
-Pocket connects to one device at a time. To use it with Open Pocket on iPhone, right-click the menu-bar icon and choose **Release Pocket for iPhone**. Then reconnect on the iPhone with **Settings → ⋯ → Reconnect**. **Settings → Recorder** and the recorder card’s **⋯** menu have the same button. The Mac leaves the recorder alone until you choose **Connect to Pocket**.
+Pocket connects to one device at a time. If both your iPhone and this Mac should get recordings, turn on **Settings → Share Pocket with my Mac** in Open Pocket on the iPhone. The iPhone then looks for new recordings about every 15 minutes and lets go again.
+
+To use the Pocket with Open Pocket on iPhone, right-click the menu-bar icon and choose **Release Pocket for iPhone**. Then reconnect on the iPhone with **Settings → ⋯ → Reconnect**. **Settings → Recorder** and the recorder card’s **⋯** menu have the same button. The Mac leaves the recorder alone until you choose **Connect to Pocket**.
 
 **Release when this Mac locks** in **Settings → Recorder** is on by default. Open Pocket then lets go when the screen locks or the Mac sleeps, and reconnects when you unlock. It doesn’t reconnect if you released the recorder yourself.
 
@@ -128,17 +133,59 @@ The sidebar shows the recorder’s battery, in orange when it’s at 20% or lowe
 Click the menu-bar icon to open the window. Right-click it for these items.
 
 - The recorder’s status, and its battery level when low.
+- **Start recording** or **Stop recording** on the Pocket, and **Get n recordings** when some are waiting on it.
 - **Copy last dictation**, when your dictation app is OpenWhispr or Hex.
-- **Recent recordings** lists the five newest after you open **Recordings** in the TestFlight build. Before that, the menu shows **Open Recordings…**.
-- **Gestures** and **Pause dictation**.
+- **Recent recordings** lists the five newest.
+- **Gestures**, and **Pause dictation** if you dictate.
 - **Release Pocket for iPhone** or **Connect to Pocket**.
 - **Show Open Pocket**, **Settings…** and **Quit Open Pocket**.
 
 ## Recordings
 
-[Enable iCloud sync on iPhone](../README.md#icloud-drive), then open **Recordings** in the Mac TestFlight build. You can do this without connecting the recorder or installing Pocket Mic. The Mac reads the library only after you open this pane. It downloads text automatically and fetches audio when you press play. Edit notes on iPhone.
+New recordings arrive by themselves while the Pocket is near and you aren’t dictating. You don’t need the iPhone app or Pocket Mic for them.
 
-The reader follows the [iPhone archive format](../src/lib/icloud/archive.ts). It groups matching audio checksums, chooses the newest valid document of each kind, and checks audio size and SHA-256 before playback. It never writes to the iCloud folder.
+![Recordings with a summary, to-dos, notes and a transcript with speakers](../docs/images/mac-recordings.png)
+
+**Where they are.** The TestFlight build keeps the library in **iCloud Drive → Open Pocket**, so your iPhone (with [iCloud sync](../README.md#icloud-drive) on) and your other Macs have the same recordings, transcripts and notes. A local or Developer ID build keeps its own library on this Mac. **Settings → Recordings → Library → Show in Finder** opens either one.
+
+**The first time.** If this Mac has no recordings yet, the card at the top of **Recordings** says how many are on your Pocket. **Get them** brings them over, and from then on new ones arrive by themselves. **Not now** leaves them there. Change it later with **Settings → Recordings → Get new recordings**. Bluetooth moves about 7 to 17 minutes of audio per minute, and pressing the Pocket’s button always goes first. If you press it to dictate while a recording is being sent, your first words can be missing from the typed text. A notification tells you, and the recording has all of them.
+
+**Record.** Click **Record** on the card, or right-click the menu-bar icon and choose **Start recording**. After two hours a notification asks **Still recording?** with a button to stop. Change the time in **Settings → Recordings**.
+
+**Read and listen.** Click a line of the transcript to hear it. Search looks through titles, speakers, summaries, notes and transcripts, and opens the right line. Recordings that are very short, have no words or were made while dictating wait under **Short and empty** at the end of the list, where you can delete them together.
+
+**Correct.** Double-click a line to edit it. If you changed one word, Open Pocket offers to fix it everywhere. **Fix a word everywhere…** does the same directly, and new transcripts get the correction too. Click **Speaker 1** to give a voice its name. Undo with **⌘Z**.
+
+**Delete.** **… → Delete…** removes a recording from this Mac, iCloud, your other devices and the Pocket. With **Delete audio, keep text** you keep the transcript, summary and notes. A device that is offline follows the next time it’s used.
+
+### Transcripts
+
+Open Pocket has no speech recognition of its own. It works with the app you already use.
+
+- **Hex.** Turn on **Transcribe with Hex** at the top of **Recordings**, and every recording gets a transcript with times, free and offline. The text also reaches your iPhone. [Hex](https://anoma.ly/hex/) has to be running. For a single recording, use **Transcribe with Hex** on its page. **Transcribe again with Hex…** in its **⋯** menu asks before it replaces a transcript.
+- **Any other app.** Click **Use another app…**, open the audio there, then paste the text or drop the file. Subtitle files keep their times and speaker names.
+- **A cloud provider.** Set one up in Open Pocket on your iPhone. Deepgram, AssemblyAI and ElevenLabs also tell speakers apart.
+
+Summaries and to-dos are written on the iPhone and appear here.
+
+### Obsidian, folders and Reminders
+
+- **Settings → Export → Choose a folder…** writes every recording as a Markdown note with its summary, to-dos, notes and transcript. In an Obsidian vault the notes go into an **Open Pocket** folder. **Include the audio** adds the MP3s. Open Pocket never overwrites a note you edited, and doesn’t bring back one you deleted.
+- Click a to-do in a summary to add it to **Apple Reminders**, or **Add all to Reminders**. The reminder links back to the recording.
+
+### Ask Claude or ChatGPT
+
+Turn on **Settings → Claude and ChatGPT → Let them read your recordings**. Then ask, for example, “What did we agree on yesterday?”
+
+- **Claude.** Click **Add to Claude**, then **Install** in Claude.
+- **ChatGPT.** Click **Connect…** and follow the four steps in ChatGPT’s settings. The window tells you when it worked.
+- **Claude Code, Codex and other apps.** **Copy…** has the command, or the address for any app that connects to MCP servers.
+
+They can read titles, summaries, notes and transcripts while Open Pocket is open. They can’t hear the audio or change anything. What they read goes to Anthropic or OpenAI, like everything you type there. The address works only on this Mac and contains a secret, so don’t share it. An app’s **⋯** menu disconnects it. Turning the switch off ends all access at once.
+
+### For developers
+
+[docs/library-format.md](../docs/library-format.md) describes the files and the rules both apps follow. The Mac checks the size and SHA-256 of a recording before it plays or transcribes it.
 
 ## Build and run
 
@@ -160,26 +207,11 @@ and `mac/testflight.sh` uploads to TestFlight
 
 ## Checks without a Pocket
 
-Run these checks from the repository root with the Command Line Tools. The hotkey checks construct keyboard events in memory without sending them to other apps. The gesture checks cover per-app actions, presets and battery warnings in a throwaway defaults domain.
-
 ```sh
-mkdir -p mac/build
-xcrun swiftc mac/Sources/OpenPocket/Dictation/Hotkey.swift mac/Tests/HotkeyChecks.swift -o mac/build/hotkey-checks
-mac/build/hotkey-checks
-xcrun swiftc -parse-as-library mac/Sources/OpenPocket/Pocket/PocketAccount.swift mac/Sources/OpenPocket/Pocket/LoopbackCallback.swift mac/Sources/OpenPocket/Pocket/Keystore.swift mac/Tests/AccountChecks.swift -o mac/build/account-checks
-mac/build/account-checks
-xcrun swiftc mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Settings.swift \
-  mac/Sources/OpenPocket/Dictation/Hotkey.swift mac/Sources/OpenPocket/Gestures/GestureRules.swift \
-  mac/Sources/OpenPocket/Gestures/GestureDetector.swift mac/Sources/OpenPocket/Gestures/GesturePresets.swift \
-  mac/Sources/OpenPocket/Pocket/{BatteryWarnings,RecorderState}.swift mac/Tests/GestureChecks.swift -o mac/build/gesture-checks
-mac/build/gesture-checks
-xcrun swiftc -parse-as-library mac/Sources/OpenPocket/Support.swift mac/Sources/OpenPocket/Pocket/RecorderClock.swift \
-  mac/Sources/OpenPocket/Recordings/{RecordingArchive,RecordingLibrary,ArchiveFolder}.swift \
-  mac/Tests/RecordingsChecks.swift -o mac/build/recordings-checks
-mac/build/recordings-checks
+bash mac/Tests/run.sh
 ```
 
-The recordings checks cover local days and times and folder titles with made-up documents. The account checks cover key derivation, pairing keys and Pocket's account replies with sample data, plus a real redirect to a local listener. They never contact Pocket.
+This builds the app’s code together with its checks and runs them in under a minute, with the Command Line Tools only. They use a simulated Pocket, made-up recordings in temporary folders and a throwaway settings domain. Nothing reaches a Pocket, Hex, Pocket’s servers or your own library. The only network traffic is a redirect and a few requests on `127.0.0.1`.
 
 Run `bash mac/Tests/PocketMicChecks.sh` with the signed TestFlight app in Applications to test a clean install, replacement, Finder alias repair and refusal cases in a temporary directory. The test substitutes the system destination and skips authorization, ownership changes and the audio restart.
 
@@ -191,7 +223,7 @@ For the app checks below, build the local app first and supply your own sample f
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --train-locations "session-folder" out.json
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --snapshot "mac/build/previews"               # render every screen and setup step to PNG with sample data
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --recordings-test "recording-folder"     # parse a folder laid out like the container's Documents/; counts only
-"mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --recordings-folder "recording-folder"   # run with Recordings reading that folder instead of iCloud
+"mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --recordings-folder "recording-folder"   # run with that folder as the library; the app also writes there
 ```
 
 The gesture detector is a port of the original Python prototype. On the two

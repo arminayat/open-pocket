@@ -96,7 +96,7 @@ enum GestureAction: Codable, Equatable {
                 // The sandbox can't start the shortcuts tool; the Shortcuts app's URL works.
                 var url = URLComponents(string: "shortcuts://run-shortcut")!
                 url.queryItems = [URLQueryItem(name: "name", value: name)]
-                guard let target = url.url, NSWorkspace.shared.open(target) else { return "Couldn't open Shortcuts" }
+                guard let target = url.url, NSWorkspace.shared.open(target) else { return "Couldn’t open Shortcuts" }
                 return nil
             }
             return launch("/usr/bin/shortcuts", ["run", name])
@@ -104,7 +104,7 @@ enum GestureAction: Codable, Equatable {
             postMedia(key.code)
         case .shell(let command):
             guard !command.isEmpty else { return "No command" }
-            if Distribution.appStore { return "Shell commands don't work in the TestFlight version" }
+            if Distribution.appStore { return "Shell commands don’t work in the TestFlight version" }
             return launch("/bin/zsh", ["-lc", command])
         }
         return nil
@@ -170,7 +170,7 @@ enum GestureOutcome: Equatable {
     var headline: String {
         switch self {
         case .ran: return "Ran"
-        case .failed: return "Didn't run"
+        case .failed: return "Didn’t run"
         case .unsure: return "Skipped"
         case .noRule: return "Nothing to do"
         case .calibrating: return "Calibrating"
@@ -186,7 +186,7 @@ enum GestureOutcome: Equatable {
         case .ran(let t): return t
         case .failed: return "Failed"
         case .unsure: return "Skipped, unsure"
-        case .noRule: return "No rule"
+        case .noRule: return "No action"
         case .calibrating: return "Calibration"
         }
     }

@@ -8,18 +8,24 @@ struct DictationApp: Identifiable, Hashable {
     let shortcut: Shortcut?
     let style: HotkeyStyle
 
+    /// Driven through its local API (`HexControl`): no hotkey, no input switch.
+    static let hex = DictationApp(id: "hex", name: "Hex", shortcut: nil, style: .toggle)
+    /// Until the person chooses one.
+    static let none = DictationApp(id: "none", name: "Choose an app", shortcut: nil, style: .toggle)
     static let all: [DictationApp] = [
+        hex,
         DictationApp(id: "openwhispr", name: "OpenWhispr", shortcut: .openWhispr, style: .toggle),
         DictationApp(id: "wisprflow", name: "Wispr Flow", shortcut: nil, style: .hold),
         DictationApp(id: "superwhisper", name: "Superwhisper", shortcut: nil, style: .toggle),
-        DictationApp(id: "hex", name: "Hex", shortcut: nil, style: .toggle),
         DictationApp(id: "other", name: "Other app", shortcut: nil, style: .toggle),
     ]
 
-    /// Hex is driven through its local API (`HexControl`): no hotkey, no input switch.
-    var viaHex: Bool { id == "hex" }
+    var viaHex: Bool { self == .hex }
+    var isChosen: Bool { self != .none }
+    /// Its name in a sentence.
+    var called: String { [Self.none.id, "other"].contains(id) ? "your dictation app" : name }
 
-    static func find(_ id: String) -> DictationApp { all.first { $0.id == id } ?? all[0] }
+    static func find(_ id: String) -> DictationApp { all.first { $0.id == id } ?? none }
 
     static func == (a: DictationApp, b: DictationApp) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -33,6 +39,8 @@ final class SettingsStore: ObservableObject {
     @Published var style: HotkeyStyle { didSet { defaults.set(style.rawValue, forKey: "hotkeyStyle") } }
     @Published var reduceBoom: Bool { didSet { defaults.set(reduceBoom, forKey: "reduceBoom") } }
     @Published var paused: Bool { didSet { defaults.set(paused, forKey: "paused") } }
+    /// No dictation at all: the Pocket's button always records, and setup is done once the Pocket is connected.
+    @Published var recordingsOnly: Bool { didSet { defaults.set(recordingsOnly, forKey: "recordingsOnly") } }
     @Published var showInDock: Bool { didSet { defaults.set(showInDock, forKey: "showInDock"); applyDockPolicy() } }
     @Published private(set) var openAtLogin: Bool = SMAppService.mainApp.status == .enabled
     /// Switch the Mac's input to Pocket Mic while dictating, then back.
@@ -44,6 +52,12 @@ final class SettingsStore: ObservableObject {
     /// Let go of the Pocket while this Mac is locked or asleep, so the iPhone can connect.
     @Published var releaseOnLock: Bool { didSet { defaults.set(releaseOnLock, forKey: "releaseOnLock") } }
     @Published var batteryWarnings: Bool { didSet { defaults.set(batteryWarnings, forKey: "batteryWarnings") } }
+    /// Hours a recording may run before Open Pocket asks about it; 0 is never.
+    @Published var askAfterHours: Int { didSet { defaults.set(askAfterHours, forKey: "askAfterHours") } }
+    /// Fetch new recordings from the Pocket; nil while the person hasn't decided.
+    @Published var autoDownload: Bool? { didSet { defaults.set(autoDownload, forKey: "autoDownload") } }
+    /// Every recording gets a transcript from Hex.
+    @Published var transcribeWithHex: Bool { didSet { defaults.set(transcribeWithHex, forKey: "transcribeWithHex") } }
     /// The setup wizard was finished or closed; it no longer opens by itself.
     @Published var setupDismissed: Bool { didSet { defaults.set(setupDismissed, forKey: "setupDismissed") } }
     @Published var loginError: String?
@@ -52,10 +66,13 @@ final class SettingsStore: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        appID = d.string(forKey: "dictationApp") ?? "openwhispr"
+        // OpenWhispr and its hotkey used to be there from the start. Whoever dictated or set a hotkey that way keeps them.
+        let savedShortcut = d.data(forKey: "shortcut"), usedDefaults = savedShortcut != nil || !History.starts.isEmpty
+        appID = d.string(forKey: "dictationApp") ?? (usedDefaults ? "openwhispr" : DictationApp.none.id)
         style = HotkeyStyle(rawValue: d.string(forKey: "hotkeyStyle") ?? "") ?? .toggle
         reduceBoom = d.object(forKey: "reduceBoom") as? Bool ?? true
         paused = d.bool(forKey: "paused")
+        recordingsOnly = d.bool(forKey: "recordingsOnly")
         showInDock = d.object(forKey: "showInDock") as? Bool ?? true
         switchInput = d.object(forKey: "switchInput") as? Bool ?? true
         returnInputUID = d.string(forKey: "returnInputUID")
@@ -63,26 +80,25 @@ final class SettingsStore: ObservableObject {
         gestureBanner = d.object(forKey: "gestureBanner") as? Bool ?? true
         releaseOnLock = d.object(forKey: "releaseOnLock") as? Bool ?? true
         batteryWarnings = d.object(forKey: "batteryWarnings") as? Bool ?? true
+        askAfterHours = d.object(forKey: "askAfterHours") as? Int ?? 2
+        autoDownload = d.object(forKey: "autoDownload") as? Bool
+        transcribeWithHex = d.bool(forKey: "transcribeWithHex")
         setupDismissed = d.bool(forKey: "setupDismissed")
-        if let data = d.data(forKey: "shortcut"), let s = try? JSONDecoder().decode(Shortcut.self, from: data) {
-            shortcut = s
-        } else {
-            shortcut = .openWhispr
-        }
+        if let savedShortcut { shortcut = try? JSONDecoder().decode(Shortcut.self, from: savedShortcut) }
+        else { shortcut = usedDefaults ? .openWhispr : nil }
     }
 
+    /// Another app has another hotkey, so the one that was set doesn't stay.
     func choose(app: DictationApp) {
+        guard app.id != appID else { return }
         appID = app.id
-        if let s = app.shortcut { shortcut = s }
+        shortcut = app.shortcut
         style = app.style
     }
 
+    /// "None" is saved too, as nothing: otherwise the next start would bring OpenWhispr's back.
     private func saveShortcut() {
-        if let shortcut, let data = try? JSONEncoder().encode(shortcut) {
-            defaults.set(data, forKey: "shortcut")
-        } else {
-            defaults.removeObject(forKey: "shortcut")
-        }
+        defaults.set(shortcut.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: "shortcut")
     }
 
     func applyDockPolicy() {

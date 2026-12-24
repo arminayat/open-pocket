@@ -7,8 +7,13 @@ enum SetupStep: Int, CaseIterable {
     // The app comes before Accessibility: Hex needs no Accessibility, so that step depends on the choice.
     case welcome, account, connect, mic, app, accessibility, done
 
-    /// The steps with something to do, shown in the wizard's progress bar.
-    static let tasks: [SetupStep] = [.account, .connect, .mic, .app, .accessibility]
+    /// All that recordings need.
+    static let basics: [SetupStep] = [.account, .connect]
+    /// What dictation needs besides.
+    static let forDictation: [SetupStep] = [.mic, .app, .accessibility]
+
+    /// The part of the setup this step belongs to, shown in the wizard's progress bar.
+    var part: [SetupStep] { [Self.basics, Self.forDictation].first { $0.contains(self) } ?? [] }
 }
 
 /// Everything the views and the menu-bar icon read.
@@ -19,7 +24,7 @@ final class AppModel: ObservableObject {
     let rules = GestureRuleStore()
     let gestures: GestureController
     /// Not forwarded into this model's changes: playback ticks shouldn't redraw every screen.
-    let recordings = RecordingsStore(source: RecordingsStore.launchSource)
+    let recordings: RecordingsModel
     private let handoff: PocketHandoff
     private let batteryWarnings: BatteryWarnings
     private let feedback = GestureFeedback()
@@ -44,6 +49,8 @@ final class AppModel: ObservableObject {
     @Published var hexError: String?
 
     var openMainWindow: (() -> Void)?
+    /// Brings the app and its window to the front.
+    var showWindow: (() -> Void)?
 
     /// Fills in sample state for `--snapshot` renders.
     func applyPreview(key: String?, accessibility: Bool, micInstalled: Bool, inputName: String? = "MacBook Pro Microphone",
@@ -56,7 +63,7 @@ final class AppModel: ObservableObject {
     }
 
     struct Candidate {
-        enum Source { case account(String), pairing, iCloud }
+        enum Source { case account(String), pairing, iCloud, typed }
         let key: String
         let source: Source
         let previous: String?
@@ -72,11 +79,14 @@ final class AppModel: ObservableObject {
         gestures = GestureController(ble: ble, rules: rules)
         handoff = PocketHandoff(ble: ble, settings: settings)
         batteryWarnings = BatteryWarnings(settings: settings)
-        pane = settings.setupDismissed ? .dictate : .setup
+        recordings = RecordingsModel(source: RecordingsStore.launchSource, ble: ble, settings: settings, dictation: dictation, gestures: gestures)
+        pane = settings.setupDismissed ? home : .setup
         dictation.gesturesActive = { [unowned self] in self.gestures.isActive }
         ble.onEvent = { [unowned self] e in
-            self.dictation.handle(event: e)
+            // A recording the app started is never a dictation.
+            if !e.hasPrefix("MCU&STA") || self.ble.recorder.purpose == nil { self.dictation.handle(event: e) }
             self.gestures.handle(event: e)
+            self.recordings.handle(e)
         }
         ble.onAudio = { [unowned self] d in
             self.dictation.handle(audio: d)
@@ -114,6 +124,9 @@ final class AppModel: ObservableObject {
             }
         }
         handoff.start()
+        recordings.start { [weak self] in self?.showRecordings() }
+        $key.dropFirst().map { $0 != nil }.removeDuplicates().receive(on: RunLoop.main)
+            .sink { [weak self] in self?.recordings.keyChanged(hasKey: $0) }.store(in: &bag)
         ble.$battery.removeDuplicates().sink { [weak self] in self?.batteryWarnings.update(level: $0) }.store(in: &bag)
         ble.$status.filter { $0 == .connected }.sink { [weak self] _ in self?.batteryWarnings.connected() }.store(in: &bag)
         refreshChecks()
@@ -130,7 +143,13 @@ final class AppModel: ObservableObject {
         if m != micInstalled { micInstalled = m }
         if name != inputName { inputName = name }
         if onMic != inputIsPocketMic { inputIsPocketMic = onMic }
-        if settings.app.viaHex { refreshHex() }
+        if settings.app.viaHex || settings.transcribeWithHex || pane == .recordings || pane == .settings { refreshHex() }
+        dictation.checkBlocker()
+    }
+
+    func showRecordings() {
+        pane = .recordings
+        showWindow?()
     }
 
     func refreshHex() {
@@ -154,11 +173,20 @@ final class AppModel: ObservableObject {
     /// Hex needs no hotkey, so Open Pocket presses no keys for it; Accessibility is then optional,
     /// for gesture actions that press keys.
     var accessibilityDone: Bool { accessibility || settings.app.viaHex }
-    var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.shortcut != nil }
+    var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.app.isChosen && settings.shortcut != nil }
 
-    var setupComplete: Bool {
-        key != nil && micInstalled && accessibilityDone && dictationAppDone
-    }
+    /// Without dictation there is less to do.
+    var setupTasks: [SetupStep] { SetupStep.basics + (settings.recordingsOnly ? [] : SetupStep.forDictation) }
+
+    /// The Pocket doesn't have to be near for this.
+    var setupComplete: Bool { setupTasks.allSatisfy { $0 == .connect || isDone($0) } }
+
+    /// The person chose to dictate, even if something is in the way right now, such as Hex being closed.
+    var usesDictation: Bool { !settings.recordingsOnly && micInstalled && settings.app.isChosen }
+    /// Whether the Pocket's button dictates right now, instead of making a recording.
+    var buttonDictates: Bool { usesDictation && !settings.paused && dictation.blocker() == nil }
+    /// The page to start with.
+    private var home: Pane { usesDictation ? .dictate : .recordings }
 
     func isDone(_ step: SetupStep) -> Bool {
         switch step {
@@ -172,36 +200,54 @@ final class AppModel: ObservableObject {
         }
     }
 
-    var setupStepsLeft: Int { SetupStep.tasks.filter { !isDone($0) }.count }
+    var setupStepsLeft: Int { setupTasks.filter { !isDone($0) }.count }
 
     /// Opens the wizard at the first step still to do.
     func openSetup() {
-        setupStep = SetupStep.tasks.first { !isDone($0) } ?? .done
+        setupStep = setupTasks.first { !isDone($0) } ?? .done
         pane = .setup
+    }
+
+    /// Opens the wizard at what dictation still needs.
+    func setUpDictation() {
+        settings.recordingsOnly = false
+        setupStep = SetupStep.forDictation.first { !isDone($0) } ?? .done
+        pane = .setup
+    }
+
+    /// Leaves the wizard without dictation. Nothing reminds of it any more; the Dictate page still offers it.
+    func useForRecordings() {
+        settings.recordingsOnly = true
+        closeSetup()
     }
 
     /// Leaves the wizard; it won't open by itself again.
     func closeSetup() {
         settings.setupDismissed = true
-        pane = .dictate
+        pane = home
     }
 
     // MARK: - Key and sign-in
 
-    /// Saves a typed or pasted key and connects with it. Failures land in `keyError`.
+    /// Connects with a typed or pasted key. One that works is only replaced once the Pocket accepted the new one.
+    /// Failures land in `keyError`.
     @discardableResult
-    func importKey(_ text: String, invalid: String = "That doesn't look like a Pocket key.") -> Bool {
-        let candidate = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Keystore.isValid(candidate) else {
+    func importKey(_ text: String, invalid: String = "That doesn’t look like a Pocket key.") -> Bool {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard Keystore.isValid(typed) else {
             keyError = invalid
             return false
         }
-        guard Keystore.save(candidate) else {
-            keyError = "Couldn't save the key in this Mac's Keychain. Try again."
+        if let key, key != typed {
+            tryKey(typed, .typed)
+            return true
+        }
+        guard Keystore.save(typed) else {
+            keyError = "Couldn’t save the key in this Mac’s Keychain. Try again."
             return false
         }
         keyError = nil
-        self.candidate = nil
+        candidate = nil
         accountLabel = nil
         key = Keystore.load()
         ble.reconnect(with: key)
@@ -246,7 +292,7 @@ final class AppModel: ObservableObject {
             if let c = candidate {
                 candidate = nil
                 guard Keystore.save(c.key) else {
-                    keyError = "Your Pocket accepted the key, but this Mac's Keychain didn't save it. Try again."
+                    keyError = "Your Pocket accepted the key, but this Mac’s Keychain didn’t save it. Try again."
                     return
                 }
                 key = Keystore.load()
@@ -262,11 +308,13 @@ final class AppModel: ObservableObject {
                 ble.reconnect(with: c.previous)
                 switch c.source {
                 case .pairing:
-                    keyError = "This Pocket already has a key, so it can't be paired. Reset it first: triple-click the side button, then hold it until the red blinking stops."
+                    keyError = "This Pocket already has a key, so it can’t be paired. Reset it first: triple-click the side button, then hold it until the red blinking stops."
                 case .account:
-                    keyError = "Your Pocket didn't accept your account's key: it was paired with a different one. Paste that key, or reset the Pocket and pair it."
+                    keyError = "Your Pocket didn’t accept your account’s key: it was paired with a different one. Paste that key, or reset the Pocket and pair it."
                 case .iCloud:
                     refusedSynced = c.key
+                case .typed:
+                    keyError = "Your Pocket didn’t accept this key, so Open Pocket keeps the one it had."
                 }
             } else if let k = key {
                 // Another device may have paired the Pocket again; try the key it shared.
@@ -288,7 +336,7 @@ final class AppModel: ObservableObject {
             keyError = "The clipboard is empty. \(copyAgain)"
             return
         }
-        if importKey(text, invalid: "The clipboard doesn't hold a Pocket key. \(copyAgain)") {
+        if importKey(text, invalid: "The clipboard doesn’t hold a Pocket key. \(copyAgain)") {
             pasteboard.clearContents()
         }
     }
@@ -317,11 +365,6 @@ final class AppModel: ObservableObject {
         return ble.status == .connected ? .connected : .disconnected
     }
 
-    var statusLine: String {
-        guard ble.status == .connected else { return ble.status.label }
-        var parts = [ble.name ?? "Pocket"]
-        if let b = ble.battery { parts.append("\(b)%") }
-        parts.append(ble.mode == .call ? "Call mode" : "Normal")
-        return parts.joined(separator: " · ")
-    }
+    /// "Pocket is ready · Connected · 72%"
+    var statusLine: String { recordings.status.line(since: ble.recorder.since) }
 }

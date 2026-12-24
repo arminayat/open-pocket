@@ -10,6 +10,7 @@ import Combine
 /// its mic). On STO: let the audio drain, press the hotkey again, restore the input.
 /// Hex is asked through its local API instead (`HexControl`): it records that one dictation
 /// from Pocket Mic, so neither the input switch nor the hotkey is needed.
+/// Only the person stops the Pocket. When a press can't be typed, it goes on as an ordinary recording and they are told.
 final class DictationController: ObservableObject {
     enum Phase: Equatable { case idle, starting, listening, finishing }
 
@@ -20,11 +21,19 @@ final class DictationController: ObservableObject {
     @Published var notice: String?
     /// Whether Hex can take a dictation; refreshed by `AppModel` while Hex is the chosen app.
     @Published var hexState: HexControl.State = .notRunning
+    /// The recording on the Pocket, by its name, once the dictation app got all of it.
+    var onTyped: (String) -> Void = { _ in }
 
     private let settings: SettingsStore
     private let ble: PocketBLE
     private var talking = false
     private var live = false
+    /// The recording this dictation is, by its name.
+    private var recording = ""
+    /// Its first words are missing, so it stays a recording too.
+    private var isCut = false
+    /// The notice is about something that keeps dictation from working, so it goes when that is solved.
+    private var isBlocked = false
     private var buffered: [Data] = []
     private var decoder: MP3Decoder?
     private var player: PocketMicPlayer?
@@ -39,6 +48,8 @@ final class DictationController: ObservableObject {
     private static let settleMs = 150    // let CoreAudio apply the input switch
     private static let micOpenMs = 350   // the dictation app needs a moment to open its mic
     private static let tailMs = 400      // audio still arriving after STO
+    private static let notification = "dictation"
+    private static let wasSending = "Your Pocket was still sending a recording when you pressed its button."
 
     init(settings: SettingsStore, ble: PocketBLE) {
         self.settings = settings
@@ -48,20 +59,31 @@ final class DictationController: ObservableObject {
 
     /// True while gestures own call mode; side-button presses there aren't dictation.
     var gesturesActive: () -> Bool = { false }
+    /// Whether macOS lets Open Pocket press keys.
+    var isTrusted: () -> Bool = { Hotkey.isTrusted() }
 
-    /// What stops dictation from working right now, if anything.
-    func blocker() -> String? {
-        if AudioDevices.pocketMic == nil { return "Pocket Mic isn't installed. Install it in Setup." }
+    /// Where the Pocket's sound goes. Without it this Mac isn't a microphone, so a press makes an ordinary recording.
+    private var microphone: AudioDeviceID? { settings.paused || settings.recordingsOnly ? nil : AudioDevices.pocketMic }
+
+    /// What keeps dictation from working right now, if anything, and what helps.
+    func blocker() -> (what: String, fix: String)? {
+        if !settings.app.isChosen { return ("No dictation app is chosen yet", "Choose one in Setup to dictate.") }
         if settings.app.viaHex {
             switch hexState {
-            case .notRunning: return "Hex isn't running. Open Hex, then press again."
-            case .needsMicLab: return "Let Open Pocket choose Hex's microphone in Setup."
+            case .notInstalled: return ("Hex isn’t installed", "Get it in Setup to dictate.")
+            case .notRunning: return ("Hex isn’t open", "Open Hex to dictate.")
+            case .needsMicLab: return ("Hex doesn’t let Open Pocket choose its microphone yet", "Allow that in Setup to dictate.")
             case .ready: return nil
             }
         }
-        if !Hotkey.isTrusted() { return "Open Pocket can't press the hotkey yet. Allow it under Accessibility in Setup." }
-        if settings.shortcut == nil { return "Set your dictation app's hotkey in Settings." }
+        if !isTrusted() { return ("Open Pocket can’t press your hotkey yet", "Allow it under Accessibility in Setup to dictate.") }
+        if settings.shortcut == nil { return ("No hotkey is set for \(settings.app.called) yet", "Set it in Setup to dictate.") }
         return nil
+    }
+
+    /// Takes the notice away once the person did what it says.
+    func checkBlocker() {
+        if isBlocked, blocker() == nil { (isBlocked, notice) = (false, nil) }
     }
 
     func finishNow() { ble.stopRecording() }
@@ -76,11 +98,14 @@ final class DictationController: ObservableObject {
 
     func handle(event: String) {
         if event.hasPrefix("MCU&STA") {
-            begin()
+            begin(String(event.dropFirst("MCU&STA&".count)))
         } else if event.hasPrefix("MCU&STO") {
-            Task { await finish(reason: "button") }
+            if !talking { Notifications.shared.cancel(Self.notification) }
+            Task { await finish(isComplete: true) }
         } else if event == "DISCONNECTED", talking {
-            Task { await finish(reason: "disconnected") }
+            Task { await finish(isComplete: false) }
+        } else if event == RecorderState.missed, microphone != nil, ble.mode != .call {
+            tell("Nothing was typed", "\(Self.wasSending) It keeps what you said as a recording.")
         }
     }
 
@@ -89,26 +114,28 @@ final class DictationController: ObservableObject {
         if live, let decoder { decoder.feed(data) } else { buffered.append(data) }
     }
 
-    private func begin() {
-        guard !talking, !finishing, !settings.paused else { return }
+    private func begin(_ name: String) {
+        guard let mic = microphone else { return }
         if ble.mode == .call {
             if gesturesActive() { return }
             notice = "The switch is in call mode (contact mic), so this is saved as a recording, not dictated. Slide it to normal for voice."
             return
         }
-        if let problem = blocker() {
-            notice = problem
-            ble.stopRecording()
+        guard !talking, !finishing else {
+            return onlyRecords("\(settings.app.called.startingSentence) is still busy with your last dictation, so your Pocket saves this as a recording.")
+        }
+        if let (what, fix) = blocker() {
+            onlyRecords("\(what), so your Pocket saves this as a recording.", fix: fix)
+            isBlocked = true
             return
         }
-        guard let mic = AudioDevices.pocketMic else { return }
         let viaHex = settings.app.viaHex
         let shortcut = settings.shortcut
-        guard viaHex || shortcut != nil else { return }
         talking = true
         live = false
         buffered = []
-        notice = nil
+        (recording, isCut) = (name, ble.recorder.isLate)
+        (notice, isBlocked) = (nil, false)
         phase = .starting
         startedAt = Date()
         targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
@@ -136,7 +163,7 @@ final class DictationController: ObservableObject {
         }
     }
 
-    /// The dictation app refused to start: stop the Pocket's recording and say why.
+    /// The dictation app refused to start.
     @MainActor
     private func abandon(_ reason: String) {
         talking = false
@@ -144,8 +171,16 @@ final class DictationController: ObservableObject {
         buffered = []
         phase = .idle
         startedAt = nil
-        notice = reason
-        ble.stopRecording()
+        onlyRecords("\(reason) Your Pocket saves this as a recording.")
+    }
+
+    /// The Pocket goes on, but nothing is typed. The person looks at another app, so a notification says it.
+    private func onlyRecords(_ why: String, fix: String = "") {
+        notice = fix.isEmpty ? why : "\(why) \(fix)"
+        Notifications.shared.ask { [ble] in
+            guard ble.recorder.recording else { return }
+            Notifications.shared.show(Self.notification, title: "Recording, not typing", body: "\(why) Press the button again to stop.")
+        }
     }
 
     private func startPlayback(into mic: AudioDeviceID) {
@@ -174,7 +209,7 @@ final class DictationController: ObservableObject {
     }
 
     @MainActor
-    private func finish(reason: String) async {
+    private func finish(isComplete: Bool) async {
         guard talking, !finishing else { return }
         finishing = true
         phase = .finishing
@@ -184,9 +219,11 @@ final class DictationController: ObservableObject {
         talking = false
         live = false
         await player?.drain(timeout: 5)
+        // A player that couldn't start has left its reason.
+        var failure = player?.isRunning == true ? nil : notice ?? "No sound arrived from your Pocket."
         if hexActive {
             hexActive = false
-            do { try await HexControl.stopDictation() } catch { notice = error.localizedDescription }
+            do { try await HexControl.stopDictation() } catch { failure = error.localizedDescription }
         } else {
             releaseHotkey()
         }
@@ -195,12 +232,29 @@ final class DictationController: ObservableObject {
         player = nil
         decoder = nil
         releaseInput()
-        if let startedAt { History.record(start: startedAt, end: Date()) }
-        log.info("dictation sent (\(reason, privacy: .public))")
+        let began = startedAt ?? Date()
+        if failure == nil {
+            History.record(start: began, end: Date())
+            if isComplete, !isCut { onTyped(recording) }
+        }
+        log.info("dictation \(failure == nil ? "sent" : "failed", privacy: .public)\(isComplete ? "" : ", disconnected", privacy: .public)")
         phase = .idle
         startedAt = nil
         levels = Array(repeating: 0, count: levels.count)
         finishing = false
+        if let failure {
+            // Shorter ones are taken for a press by accident.
+            if Date().timeIntervalSince(began) > 5 { tell("Nothing was typed", "\(failure) What you said is kept as a recording on your Pocket.") }
+        } else if !isComplete, !ble.released {
+            tell("Not typing any more", "The connection to your Pocket broke off. It keeps the rest as a recording. Press its button to stop.")
+        } else if isCut {
+            tell("The first words are missing", "\(Self.wasSending) It keeps everything you said as a recording.")
+        }
+    }
+
+    private func tell(_ title: String, _ body: String) {
+        notice = body
+        Notifications.shared.ask { Notifications.shared.show(Self.notification, title: title, body: body) }
     }
 
     /// Moves the Mac's input back if this dictation switched it.

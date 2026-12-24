@@ -20,7 +20,16 @@
 		<string>/Library/Application Support/open-whispr/</string>
 		<string>/Library/Application Support/hex/</string>
 	</array>
-	<!-- Recordings read the iPhone app's iCloud Drive folder. The shared App ID has this container. -->
+	<!-- Notes go to a folder the person chose, such as an Obsidian vault, also after a restart. Transcripts can be chosen as files. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<!-- To-dos go to Apple Reminders. It has no entitlement of its own; this one covers calendars and reminders. -->
+	<key>com.apple.security.personal-information.calendars</key>
+	<true/>
+	<!-- The library: the iPhone app's iCloud Drive folder, where recordings and texts are added, changed and deleted too.
+	     The shared App ID has this container. -->
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
 		<string>iCloud.com.nestorcodecrafters.openpocket</string>

@@ -5,11 +5,26 @@ enum StatusMenu {
     static func make(model: AppModel, show: @escaping () -> Void) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        let recorder = model.recordings.status
         menu.addItem(label(model.statusLine))
         if model.batteryLow, let level = model.ble.battery {
             menu.addItem(label("Battery low: \(level)%. Charge your Pocket soon.", symbol: "battery.25"))
         }
         menu.addItem(.separator())
+
+        switch recorder.action {
+        case .record: menu.addItem(item("Start recording", symbol: "record.circle") { model.ble.startRecording() })
+        case .stop: menu.addItem(item("Stop recording", symbol: "stop.circle") { model.ble.stopRecording() })
+        case .setUp: menu.addItem(item("Set up your Pocket…") { model.openSetup(); show() })
+        case .turnOnBluetooth: menu.addItem(item("Open Bluetooth settings…") { SystemSettings.bluetooth.open() })
+        case .allowBluetooth: menu.addItem(item("Allow Bluetooth…") { SystemSettings.bluetoothAccess.open() })
+        case .connect, nil: break // Further down, where the Pocket is released too.
+        }
+
+        if recorder.offer != nil {
+            let downloads = model.recordings.downloads
+            menu.addItem(item("Get \(count(downloads.waiting.count, "recording", "recordings"))", symbol: "arrow.down.circle") { downloads.fetchNow() })
+        }
 
         if let text = lastDictation(model) {
             menu.addItem(item("Copy last dictation", symbol: "doc.on.doc") {
@@ -21,7 +36,7 @@ enum StatusMenu {
 
         menu.addItem(.separator())
         menu.addItem(item("Gestures", on: model.gestures.isActive) { model.gestures.setEnabled(!model.gestures.isActive) })
-        menu.addItem(item("Pause dictation", on: model.settings.paused) { model.settings.paused.toggle() })
+        if model.usesDictation { menu.addItem(item("Pause dictation", on: model.settings.paused) { model.settings.paused.toggle() }) }
         if model.ble.released {
             menu.addItem(item("Connect to Pocket", symbol: "dot.radiowaves.left.and.right") { model.ble.resume() })
         } else if model.key != nil {
@@ -48,13 +63,11 @@ enum StatusMenu {
     }
 
     private static func recordingsItem(_ model: AppModel, show: @escaping () -> Void) -> NSMenuItem? {
-        let store = model.recordings
-        guard store.available else { return nil }
         let open = {
             model.pane = .recordings
             show()
         }
-        let recent = store.status == .ready ? Array(store.snapshot.recordings.prefix(5)) : []
+        let recent = Array(model.recordings.store.listed.prefix(5))
         guard !recent.isEmpty else { return item("Open Recordings…", symbol: "waveform", action: open) }
         let parent = NSMenuItem(title: "Recent recordings", action: nil, keyEquivalent: "")
         parent.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
@@ -62,7 +75,7 @@ enum StatusMenu {
         for recording in recent {
             let when = recording.day.formatted(.dateTime.month(.abbreviated).day())
             submenu.addItem(item("\(recording.title) · \(when) · \(recording.duration)") {
-                store.select(recording.id)
+                model.recordings.show(recording)
                 open()
             })
         }

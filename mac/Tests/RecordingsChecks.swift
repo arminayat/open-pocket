@@ -1,16 +1,9 @@
 import Foundation
 
-/// Checks for the recordings library the Mac reads from iCloud, with made-up documents only.
-@main
+/// Checks for the times and titles of recordings.
+@MainActor
 enum RecordingsChecks {
-    static var count = 0
-
-    static func check(_ passed: Bool, _ what: String) {
-        count += 1
-        guard passed else { print("FAILED: \(what)"); exit(1) }
-    }
-
-    static let sha = String(repeating: "ab", count: 32)
+    nonisolated static let sha = String(repeating: "ab", count: 32)
 
     static func manifest(_ timestamp: String, sha: String = sha) -> RecordingArchive.Manifest {
         let clock = RecordingArchive.wallClock(timestamp)
@@ -21,12 +14,9 @@ enum RecordingsChecks {
         return try! RecordingArchive.parseManifest(Data(json.utf8))
     }
 
-    static func main() {
-        setenv("TZ", "Europe/Berlin", 1)
-        NSTimeZone.resetSystemTimeZone()
+    static func run() {
         times()
         titles()
-        print("Recordings checks passed (\(count) cases)")
     }
 
     static func times() {
@@ -54,6 +44,7 @@ enum RecordingsChecks {
         check(title("2026-10-23 12.00 – Earlier layout") == "Earlier layout", "earlier top-level layout")
         check(title("2026-10-23/14.00 (ababab) – Twin") == "Twin", "short checksum of this recording")
         check(title("2026-10-23/14.00 (123456) – Twin") == "14.00 (123456) – Twin", "someone else's checksum isn't ours")
+        check(title("2026-10-23/14.00 2") == nil, "iCloud's own number for a folder made twice")
         check(title("2026-10-23/09.07 – Standup") == "09.07 – Standup", "a time no zone gives is a person's own name")
         check(title("2026-10-23_20261023120000-\(sha)") == nil, "oldest checksum names")
         check(title("Salary talk") == "Salary talk", "renamed in Finder")

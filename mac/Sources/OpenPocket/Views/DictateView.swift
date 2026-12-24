@@ -5,21 +5,36 @@ struct DictateView: View {
     @StateObject private var recentBox = Box<[DictationEntry]>([])
 
     private var listening: Bool { model.dictation.phase != .idle }
-    private var appName: String { model.settings.app.name }
+    private var appName: String { model.settings.app.called }
 
     var body: some View {
         Page {
             PageHeader(
                 title: listening ? "Listening" : "Dictate",
                 subtitle: listening
-                    ? "\(appName) is recording from Pocket Mic. Your usual mic comes back when you finish."
-                    : "Press the Pocket's side button, talk, press again. \(appName) types it where your cursor is.")
+                    ? "\(appName.startingSentence) is recording from Pocket Mic. Your usual mic comes back when you finish."
+                    : !model.usesDictation ? "Your Pocket as this Mac’s microphone."
+                    : "Press your Pocket’s button, talk, press again. \(appName.startingSentence) types it where your cursor is.")
 
-            if let notice = model.dictation.notice { Notice(text: notice) }
+            if model.usesDictation, !model.settings.paused, !listening, let (what, _) = model.dictation.blocker() {
+                Notice(text: "\(what), so your Pocket’s button makes recordings for now.") {
+                    if model.settings.app.viaHex, model.dictation.hexState == .notRunning {
+                        Button("Open Hex") { HexApp.open() }.buttonStyle(SecondaryButtonStyle(compact: true))
+                    } else {
+                        Button("Finish setup") { model.setUpDictation() }.buttonStyle(SecondaryButtonStyle(compact: true))
+                    }
+                }
+            } else if let notice = model.dictation.notice { Notice(text: notice) }
 
             if listening {
                 livePanel
                 liveCards
+            } else if !model.usesDictation {
+                panel(title: "Let your Pocket type for you",
+                      text: "Press its button and talk, and the words appear where your cursor is. This takes a virtual microphone and a dictation app, such as Hex, which is free. Until then, the button makes recordings.") {
+                    Button("Set up dictation") { model.setUpDictation() }.buttonStyle(PrimaryButtonStyle()).padding(.top, 8)
+                }
+                if !recentBox.value.isEmpty { recentSection }
             } else {
                 HStack(alignment: .top, spacing: 16) {
                     recorderCard.frame(minWidth: 340, maxHeight: .infinity, alignment: .top)
@@ -51,7 +66,7 @@ struct DictateView: View {
                     HStack {
                         Chip(text: model.ble.status.label, tone: model.ble.status == .connected ? .green : .grey)
                         Spacer()
-                        Menu {
+                        MoreMenu(label: "Recorder actions") {
                             if model.ble.released {
                                 Button("Connect") { model.ble.resume() }
                             } else {
@@ -59,12 +74,7 @@ struct DictateView: View {
                                 Button("Release for iPhone") { model.ble.release() }
                             }
                             Button("Settings") { model.pane = .settings }
-                        } label: {
-                            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Palette.muted).frame(width: 32, height: 28).contentShape(Rectangle())
                         }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                        .accessibilityLabel("Recorder actions")
                     }
                     Text(shortName).font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
                     Text(model.ble.mode == .call ? "Switch: Call (contact mic)" : "Switch: Normal (voice)")
@@ -81,13 +91,11 @@ struct DictateView: View {
         Card(padding: 18) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("DICTATION APP").font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(Palette.muted)
-                Text(appName).font(Typeface.serif(28)).foregroundStyle(Palette.ink)
-                Text(model.settings.app.viaHex ? "Through Hex's local API, no hotkey"
+                Text(model.settings.app.name).font(Typeface.serif(28)).foregroundStyle(Palette.ink)
+                Text(model.settings.app.viaHex ? "Open Pocket asks it directly, no hotkey"
                                                 : "\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())")
                     .font(.system(size: 13)).foregroundStyle(Palette.body)
-                Text(micLine)
-                    .font(.system(size: 13)).foregroundStyle(model.micInstalled ? Palette.body : Palette.warn)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(micLine).font(.system(size: 13)).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("Change") { model.pane = .settings }
                     .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
@@ -97,16 +105,30 @@ struct DictateView: View {
         .frame(maxHeight: .infinity)
     }
 
+    @ViewBuilder
     private var pressPanel: some View {
+        if model.settings.paused {
+            panel(title: "Dictation is paused", text: "Until you go on, your Pocket’s button makes recordings.") {
+                Button("Resume dictation") { model.settings.paused = false }.buttonStyle(SecondaryButtonStyle(compact: true)).padding(.top, 8)
+            }
+        } else {
+            panel(title: "Press the side button to start",
+                  text: "Hold the Pocket a few centimetres from your mouth and start talking right after the press.") {
+                Text("To record a meeting or a thought instead, click Record under [Recordings](openpocket://recordings).")
+                    .font(.system(size: 13)).foregroundStyle(Palette.muted).tint(Palette.link).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+                    .environment(\.openURL, OpenURLAction { _ in model.pane = .recordings; return .handled })
+            }
+        }
+    }
+
+    /// What to do next, beside a drawing of the way the voice takes.
+    private func panel<Action: View>(title: String, text: String, @ViewBuilder action: () -> Action) -> some View {
         HStack(alignment: .center, spacing: 24) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(model.settings.paused ? "Dictation is paused" : "Press the side button to start")
-                    .font(Typeface.serif(28)).foregroundStyle(Palette.ink)
-                Text(model.settings.paused
-                     ? "Resume from the menu-bar icon or Settings. Until then, presses just record on the Pocket."
-                     : "Hold the Pocket a few centimetres from your mouth and start talking right after the press.")
-                    .font(.system(size: 14)).foregroundStyle(Palette.body).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(title).font(Typeface.serif(28)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                Text(text).font(.system(size: 14)).foregroundStyle(Palette.body).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+                action()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             IsoDrawing(scene: Illustration.signalPath(connected: model.ble.status == .connected,
@@ -142,8 +164,8 @@ struct DictateView: View {
                 .background(RoundedRectangle(cornerRadius: 14).fill(Palette.background))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.border))
                 Text(model.settings.appID == "openwhispr" || model.settings.app.viaHex
-                     ? "From \(model.settings.app.name)'s history. Other dictation apps show time and length only."
-                     : "Time and length only. Text comes from OpenWhispr's or Hex's history when you use one of them.")
+                     ? "From \(model.settings.app.name)’s history. Other dictation apps show time and length only."
+                     : "Time and length only. Text comes from OpenWhispr’s or Hex’s history when you use one of them.")
                     .font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.horizontal, 4)
             }
         }
@@ -188,8 +210,8 @@ struct DictateView: View {
             statusCard("Pocket", "Streaming", "Voice mic\(model.ble.battery.map { " · \($0)%" } ?? "")", accent: true)
             statusCard("Mac input", AudioDevices.pocketMicName,
                        model.settings.switchInput && !model.settings.app.viaHex ? "Back to \(InputSwitch.returnName(choice: model.settings.returnInputUID)) after"
-                                                  : "\(appName) listens to it", accent: false)
-            statusCard("Dictation app", "\(appName) recording", model.settings.app.viaHex ? "Started through its local API" : "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
+                                                  : "\(appName.startingSentence) listens to it", accent: false)
+            statusCard("Dictation app", model.settings.app.name, model.settings.app.viaHex ? "Listening" : "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
         }
     }
 
@@ -208,8 +230,7 @@ struct DictateView: View {
     // MARK: Helpers
 
     private var micLine: String {
-        guard model.micInstalled else { return "Pocket Mic isn't installed" }
-        if model.settings.app.viaHex { return "Mic: Pocket Mic for Pocket dictations; Hex's own mic stays as it is" }
+        if model.settings.app.viaHex { return "It listens to your Pocket for these dictations. Its own microphone stays as it is." }
         guard model.settings.switchInput else { return "Mic: set \(appName) to Pocket Mic" }
         return "Mic: Pocket Mic while you talk, then \(InputSwitch.returnName(choice: model.settings.returnInputUID))"
     }

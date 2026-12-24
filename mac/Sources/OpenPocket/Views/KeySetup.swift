@@ -15,7 +15,7 @@ struct KeySetup: View {
             } else {
                 if let key = model.key {
                     StatusLine(ok: true, text: model.accountLabel.map { "Your Pocket accepted the key for \($0)." }
-                               ?? "Key saved in this Mac's Keychain (\(Keystore.masked(key))).")
+                               ?? "Key saved in this Mac’s Keychain (\(Keystore.masked(key))).")
                 }
                 signInButton
             }
@@ -25,7 +25,7 @@ struct KeySetup: View {
                     Text("Other ways to add the key").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.ink)
                 }
             }
-            Text("Signing in asks Pocket's account service for your account ID once, to work out the key. Open Pocket doesn't read your recordings there or keep your sign-in.")
+            Text("Signing in asks Pocket’s account service for your account ID once, to work out the key. Open Pocket doesn’t read your recordings there or keep your sign-in.")
                 .font(.system(size: 12)).foregroundStyle(Palette.muted)
         }
     }
@@ -53,16 +53,17 @@ struct KeySetup: View {
 
     private func waitingTitle(_ c: AppModel.Candidate) -> String {
         switch c.source {
-        case .account(let label): return "Signed in as \(label). Trying your account's key on the Pocket…"
+        case .account(let label): return "Signed in as \(label). Trying your account’s key on the Pocket…"
         case .pairing: return "Pairing the Pocket with a new key…"
         case .iCloud: return "Trying the key from iCloud Keychain…"
+        case .typed: return "Trying the new key on your Pocket…"
         }
     }
 
     private var alternatives: some View {
         VStack(alignment: .leading, spacing: 14) {
             option("Pair a reset Pocket",
-                   "No account needed. Reset the Pocket first: triple-click the side button (the light blinks red), then hold it until the red blinking stops and the light pulses blue. Afterwards the official Pocket app can't connect until it's paired there again.") {
+                   "No account needed. Reset the Pocket first: triple-click the side button (the light blinks red), then hold it until the red blinking stops and the light pulses blue. Afterwards the official Pocket app can’t connect until it’s paired there again.") {
                 Button("Pair my Pocket") { model.pairResetPocket() }
                     .buttonStyle(SecondaryButtonStyle(compact: true)).disabled(model.signingIn)
             }

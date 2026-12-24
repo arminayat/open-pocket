@@ -87,7 +87,7 @@ struct GesturesView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Gestures").font(Typeface.serif(44)).foregroundStyle(Palette.ink)
                     HStack(spacing: 4) {
-                        Text("Tap or swipe the Pocket's back and watch what Open Pocket picks up.")
+                        Text("Tap or swipe the Pocket’s back and watch what Open Pocket picks up.")
                             .font(.system(size: 15)).foregroundStyle(Palette.muted)
                         Button("Set up actions") { model.pane = .gestureActions }
                             .buttonStyle(.plain).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.link)
@@ -158,7 +158,7 @@ struct GesturesView: View {
                         } else {
                             meter("Location", e.location.map { "\(Int(e.locationConfidence * 100))% · \($0.rawValue)" } ?? "unknown", e.locationConfidence)
                         }
-                        Text("Black mark: your \(Int(threshold * 100))% threshold · detected \(String(format: "%.2f", e.latency)) s after the gesture")
+                        Text("The mark shows how sure Open Pocket has to be.")
                             .font(.system(size: 12)).foregroundStyle(Palette.muted)
                     }
                     .frame(maxWidth: 440)
@@ -283,17 +283,17 @@ struct GesturesView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Your taps").font(Typeface.serif(24)).foregroundStyle(Palette.ink)
                 Text(g.location.isCalibrated
-                     ? "Tap spots are trained on \(g.location.sampleCount) of your taps."
-                     : "Tap spots use 48 taps from one test session. Teaching Open Pocket your grip makes taps and spots more reliable.")
+                     ? "Open Pocket learned from \(g.location.sampleCount) of your taps."
+                     : "Open Pocket doesn’t know your taps yet. Show it for two minutes, and it gets them right more often.")
                     .font(.system(size: 13)).foregroundStyle(Palette.body).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if let m = g.calibration.savedMessage {
                     Text(m).font(.system(size: 13)).foregroundStyle(Palette.chipGreenText).fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Teach Open Pocket your taps · 2 min") { model.pane = .gestureCalibration }
+                Button("Teach your taps") { model.pane = .gestureCalibration }
                     .buttonStyle(PrimaryButtonStyle())
                 if g.location.isCalibrated {
-                    Button("Use the built-in tap spots") { g.resetCalibration() }
+                    Button("Forget my taps") { g.resetCalibration() }
                         .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
                 }
             }

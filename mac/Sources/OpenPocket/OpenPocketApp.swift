@@ -11,6 +11,12 @@ struct OpenPocketApp: App {
             RootView()
                 .environmentObject(delegate.model)
                 .frame(minWidth: 900, minHeight: 620)
+                // Links to a recording, in exported notes and reminders. SwiftUI opens the window for them, also when they
+                // start the app; a handler of the app's own would leave it without one.
+                .onOpenURL {
+                    delegate.model.recordings.open(link: $0.absoluteString)
+                    delegate.model.showRecordings()
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1180, height: 780)
@@ -24,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Typeface.register()
+        Notifications.shared.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         model.settings.applyDockPolicy()
+        model.showWindow = { [weak self] in self?.openMainWindow() }
         if !CommandLine.arguments.contains("--loopback-test") { model.start() }
         setUpStatusItem()
         model.objectWillChange
@@ -73,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.recordings.finish()
         model.dictation.releaseHotkey()
         model.dictation.releaseInput()
     }
