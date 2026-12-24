@@ -34,7 +34,7 @@ You need a Pocket recorder that you’ve already activated with the official Poc
 - **Summaries your way**, in a style you choose or describe, with to-dos for Apple Reminders.
 - **Take it all along.** Every recording as a Markdown note in Obsidian or any folder. On the Mac, ask Claude or ChatGPT about your recordings.
 - **Record from anywhere.** Start your Pocket from the Lock Screen, Control Center, Siri, Shortcuts or Apple Watch, or from the Mac. A notification asks if it is still running hours later.
-- **[Dictate on your Mac](docs/images/mac-dictate.png)** with the Pocket’s side button and your dictation app. If you like, [one more press sends the text](mac/README.md#more-with-the-button), and two quick ones save a thought.
+- **[Dictate on your Mac](docs/images/mac-dictate.png)** with the Pocket’s side button and your dictation app. If you like, [one more press sends the text](mac/README.md#more-with-the-button).
 - **Tap your Pocket** to run [shortcuts, apps and media keys](docs/images/mac-gestures.png).
 
 You can record, listen, search and take notes without an AI account. Open Pocket has no subscription and no server. Providers and apps you add may charge for use.

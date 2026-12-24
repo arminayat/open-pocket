@@ -106,8 +106,8 @@ Start talking right after the press, even if your dictation app takes a moment: 
 
 Turn these on under **Dictate → Your Pocket’s button**.
 
-- **Send it, too.** Press once more right after the end, and Open Pocket hits Return as soon as the text is there, for a chat message or a prompt. It does so only in the app the text went to. Within two seconds of the end a press always means this, so wait that long before you dictate again. It needs the Accessibility permission, also with Hex.
-- **Save a thought** (with Hex). Press twice quickly, talk after the tick, then press. Nothing is typed. The recording appears under **Recordings** with its text, and a notification shows how it begins. **Add thoughts to Reminders** makes a reminder of each one, too.
+- **Send it, too.** Press once more when the recording has ended, and Open Pocket hits Return as soon as the text is there, for a chat message or a prompt. It does so only in the app the text went to. Within two seconds of the end a press always means this, so wait that long before you dictate again. Don’t press twice in quick succession: from firmware 1.8 on, that pauses the Pocket instead. Sending needs the Accessibility permission, also with Hex.
+- **Save a thought** (with Hex) doesn’t work yet, so leave it off. It waits for two quick presses, and a Pocket uses those itself: they show the battery level or pause a recording.
 
 Don’t press three times in a row and hold the button: that is how a Pocket is reset.
 
