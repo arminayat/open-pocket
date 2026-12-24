@@ -23,8 +23,13 @@ import { recordingKey } from '@/lib/transcription/state';
 
 const PARTS = { summary: RecordingSummary, notes: RecordingNotes, transcript: RecordingTranscript };
 
+/** A link can bring another recording to the page that is open. Nothing of the first one may stay on it. */
 export default function RecordingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  return <RecordingPage key={id} id={id} />;
+}
+
+function RecordingPage({ id }: { id: string }) {
   const pocket = usePocket();
   const transcription = useTranscription();
   const ai = useAi();

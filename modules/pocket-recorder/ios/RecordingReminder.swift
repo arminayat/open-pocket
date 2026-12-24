@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import UserNotifications
 
 /// "Still recording?" some hours after a recording began, with a button that stops it. Planned when it begins, so it also
@@ -69,12 +69,23 @@ final class RecordingReminder: NSObject {
   }
 }
 
+/// Not the `async` versions: those report back from another thread, and iOS ends the app for that.
 extension RecordingReminder: UNUserNotificationCenterDelegate {
-  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-    [.banner, .list, .sound]
+  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                          withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+    done([.banner, .list, .sound])
   }
-  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-    guard response.notification.request.content.categoryIdentifier == Self.category, response.actionIdentifier == "stop" else { return }
-    do { try await RecorderCenter.shared.stop() } catch { await tell("Your Pocket didn’t stop", error.localizedDescription) }
+  nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                          withCompletionHandler done: @escaping () -> Void) {
+    let answer = response.actionIdentifier
+    Task { @MainActor in
+      if answer == "stop" {
+        do { try await RecorderCenter.shared.stop() } catch { await tell("Your Pocket didn’t stop", error.localizedDescription) }
+      } else if answer == UNNotificationDefaultActionIdentifier, let list = URL(string: "openpocket://recordings") {
+        // The recording and its Stop button are at the top of the list.
+        UIApplication.shared.open(list, options: [:], completionHandler: nil)
+      }
+      done()
+    }
   }
 }

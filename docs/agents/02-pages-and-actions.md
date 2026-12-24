@@ -2,7 +2,7 @@
 
 ## iPhone
 
-Two tabs, **Recordings** and **Settings**, each a native stack. The app opens Settings while no recorder is saved (setup lives there), else Recordings. `openpocket://recordings/<date>%2F<timestamp>` opens a recording.
+Two tabs, **Recordings** and **Settings**, each a native stack. The app opens Settings while no recorder is saved (setup lives there), else Recordings. `openpocket://recordings/<date>%2F<timestamp>` opens a recording, `openpocket://recordings` the list. A link that would end unsaved writing asks "Discard changes?" first.
 
 **Recordings** (`recordings/index.tsx`)
 - Recorder bar: what the Pocket is doing, transfers included, with **Record**, **Stop** or **Connect**. The first recording offers the reminder "Still recording?".
@@ -24,7 +24,7 @@ Two tabs, **Recordings** and **Settings**, each a native stack. The app opens Se
 - Transcripts: **Transcription** (apps you already use, cloud provider, corrected words), **Summaries** (provider, model, style, automatic), **Export** (folder, audio, Reminders).
 - Troubleshooting: **Debug** with redacted diagnostics. The footer has the version.
 
-**Outside the app:** the control "Record with Pocket", the Live Activity with Stop, notifications "Still recording?" with a Stop button, Siri ("Start recording with Open Pocket"), and the Shortcuts actions Start Recording, Stop Recording, Get Recording and Save Transcript.
+**Outside the app:** the control "Record with Pocket", the Live Activity with Stop, notifications "Still recording?" with a Stop button (a tap on either opens the list with the recorder bar), Siri ("Start recording with Open Pocket"), and the Shortcuts actions Start Recording, Stop Recording, Get Recording and Save Transcript.
 
 **Opening and leaving:** the app holds the recorder while it is open and passes it to the background service when it goes away. Cloud transcription and summaries run only while the app is open; uploads stop when it leaves. A known AssemblyAI job continues with **Resume**.
 

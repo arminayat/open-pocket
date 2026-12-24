@@ -35,6 +35,7 @@
 - `useEffectEvent` functions are called from effects only. AppState goes active, inactive, background.
 - `HeroUINativeProvider` is the innermost root provider, because sheets and menus render there.
 - A sheet opens only when `visible` changes from false to true, and never above a page that is itself a sheet; there, use `EditorSheet` or go back first. `sheet.tsx` replaces a closed one when the window changes size, or it peeks in after a foldable iPhone was turned.
+- Whatever somebody writes belongs in an `EditorSheet`. Links arrive at any time and pass `app/+native-intent.tsx`, which asks the open editor first. A page for one recording is keyed by its id, because a link can change the id of the page that is open.
 - Symbols are `Icon`s, which VoiceOver skips, so icon-only buttons need an `accessibilityLabel`. Texts that change by themselves use `accessibilityLiveRegion="polite"`.
 - Hermes has no Unicode property classes in regular expressions. `İ` changes its length in lower case; compare with the helpers in `corrections.ts`.
 

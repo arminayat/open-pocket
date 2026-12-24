@@ -29,6 +29,8 @@ struct RecordControl: ControlWidget {
 }
 
 struct RecordingActivityWidget: Widget {
+  /// The recording and its Stop button are at the top of the list.
+  private let list = URL(string: "openpocket://recordings")
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: RecordingActivityAttributes.self) { context in
       HStack(spacing: 14) {
@@ -38,6 +40,7 @@ struct RecordingActivityWidget: Widget {
       }
       .padding(.horizontal, 18)
       .padding(.vertical, 14)
+      .widgetURL(list)
     } dynamicIsland: { context in
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) { StateSymbol(state: context.state).font(.title2).padding(.leading, 6) }
@@ -54,6 +57,7 @@ struct RecordingActivityWidget: Widget {
       } minimal: {
         StateSymbol(state: context.state)
       }
+      .widgetURL(list)
     }
   }
 }

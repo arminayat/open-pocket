@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { Alert, Modal, View } from 'react-native';
 import { useThemeColor } from 'heroui-native';
 import { Button } from '@/components/button';
+import { setOpenEditor } from '@/lib/open-editor';
 import { AppText, TITLE_FONT, useSideMargins } from './screen';
 
 /**
@@ -15,13 +17,19 @@ export function EditorSheet({ title, visible, dirty, saving = false, canSave = t
 }) {
   const background = useThemeColor('background');
   const margins = useSideMargins(0);
-  const cancel = () => {
-    if (!dirty) { onCancel(); return; }
+  const cancel = () => new Promise<boolean>(answer => {
+    const close = () => { onCancel(); answer(true); };
+    if (!dirty) { close(); return; }
     Alert.alert('Discard changes?', 'What you changed here will be lost.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: onCancel },
+      { text: 'Keep editing', style: 'cancel', onPress: () => answer(false) },
+      { text: 'Discard', style: 'destructive', onPress: close },
     ]);
-  };
+  });
+  useEffect(() => {
+    if (!visible) return;
+    setOpenEditor(cancel);
+    return () => setOpenEditor(null);
+  });
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" allowSwipeDismissal={false} onRequestClose={cancel} onShow={onShow}>
       <View style={{ flex: 1, backgroundColor: background, ...margins }}>

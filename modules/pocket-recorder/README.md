@@ -43,3 +43,5 @@ A copy of the recorder's key is kept in the Keychain, on this iPhone only and re
 ## Checks
 
 `npm run test:recorder-native` plays a made-up recorder (`tests/FakePocket.swift`) against the protocol and the service. The Mac's checks use the same stand-in. Bluetooth itself, restoring the app and a real recorder can only be checked on an iPhone. In the simulator the control, the Live Activity and the notifications work, but there is no Bluetooth.
+
+To try "Still recording?", send it with `xcrun simctl push` and the category `openpocket.recording`. Then tap it and both of its buttons, with the app open, left and closed. Afterwards the app must still be running and there must be no new crash report: iOS can end an app after it has done everything right.
