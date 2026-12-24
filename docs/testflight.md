@@ -101,5 +101,6 @@ All are version 0.1.0.
 | 8 | 2026-12-09 | `df9b2f1` | Tries a login the recorder ignored again on a fresh link, writes commands like the vendor's app | Approved |
 | 9 | 2026-12-18 | `9f97cad` | Shares the recorder key through iCloud Keychain | Not submitted |
 | 10 | 2026-12-23 | `883a848` | Local times instead of UTC, no doubled Bluetooth packets on firmware 1.8.9, opens the connection like the vendor's app | **Approved 2026-12-23, current** |
+| 11 | 2026-12-24 | `3669692` | Recordings arrive by themselves; start and stop from the app, Lock Screen, Siri, Shortcuts and Apple Watch; text from other apps; search, corrections, speaker names, summary styles, export, Reminders; deletes everywhere, on the recorder too | Not submitted, internal only until it was tried with a real Pocket |
 
-**Not verified on a device with a real Pocket:** the connection changes of builds 8 to 10, and the key's way to the Mac through iCloud Keychain. Three existing recordings of a Pocket contained no doubled packets, so build 10's fix for them is proven only with constructed data.
+**Not verified on a device with a real Pocket:** the connection changes of builds 8 to 10, everything in build 11 that talks to the recorder ([what to try](development.md#what-to-verify-on-hardware)), and the key's way to the Mac through iCloud Keychain. Three existing recordings of a Pocket contained no doubled packets, so build 10's fix for them is proven only with constructed data.

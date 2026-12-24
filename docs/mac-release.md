@@ -125,6 +125,7 @@ All are version 0.1.0.
 | 202612181008 to 202612181221, seven builds | `6a4be93` to `f3b8dfa` | Hex for dictation and transcripts, setup step by step with drawings, gesture presets and actions per app, hand-off to the iPhone, battery warnings, the menu | Not submitted |
 | 202612232005 | `883a848` | Local times instead of UTC, opens the connection like the vendor's app. A second start could stop a recording | Not submitted |
 | 202612232013 | `51a5ef1` | Never starts the Pocket twice | **Approved 2026-12-23, current** |
+| 202612241022 | `3669692` | Gets recordings from the Pocket into one library shared with the iPhone; record from the app; search, corrections, speaker names, export, Reminders, Claude and ChatGPT. Gestures leave the person's recording alone | Not submitted, internal only until it was tried with a real Pocket |
 
 What was seen working on installed TestFlight builds: Accessibility in the sandbox (202612180912),
 Hex set up from Open Pocket and a Pocket dictation through it (202612181207), and Pocket Mic loaded
