@@ -112,6 +112,45 @@ enum GestureChecks {
         // One that runs since before the connection may be their own.
         pocket("MCU&STE&1")
         check(gestures.isListening)
+        // The link drops for a moment, or the Mac was locked.
+        func again() {
+            pocket("DISCONNECTED")
+            check(gestures.status == .notConnected)
+            for event in ["MCU&SK&OK", "MCU&REC&CALL"] { gestures.handle(event: event) }
+            check(gestures.status == .starting)
+        }
+        again()
+        pocket("MCU&STE&1")
+        check(gestures.isListening, "still their own")
+        pocket("MCU&STO")
+        pocket(start, for: .recording)
+        again()
+        pocket("MCU&STE&1")
+        check(gestures.status == .waiting, "still the person's")
+        again()
+        pocket("MCU&STE&1")
+        check(gestures.status == .waiting, "also after the next drop")
+        again()
+        // It ended while the link was gone.
+        pocket("MCU&STE&0")
+        pocket(start, for: .gestures)
+        check(gestures.isListening)
+        again()
+        pocket("MCU&STE&1")
+        check(gestures.isListening, "what began after it is theirs again")
+        pocket("MCU&STO")
+        pocket(start, for: .recording)
+        pocket("MCU&STO")
+        again()
+        pocket("MCU&STE&1")
+        check(gestures.isListening, "and so may be what the side button began since then")
+        pocket("MCU&STO")
+        // “Record” while they are about to begin.
+        again()
+        pocket(start, for: .recording)
+        check(gestures.status == .waiting)
+        pocket("MCU&STO")
+        check(gestures.status == .starting, "then it's their turn")
         gestures.setEnabled(false)
     }
 }

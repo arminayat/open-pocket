@@ -43,9 +43,11 @@ final class StillRecording {
             return Notifications.shared.show("still-recording.failed", title: "Your Pocket didn’t stop",
                                              body: "It isn’t connected to this Mac. Press the button on it.")
         }
+        let since = ble.recorder.since
         ble.stopRecording()
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [ble] in
-            guard ble.recorder.recording else { return }
+            // Gestures that waited for the end record again by now.
+            guard ble.recorder.recording, ble.recorder.since == since else { return }
             Notifications.shared.show("still-recording.failed", title: "Your Pocket didn’t stop", body: "Press the button on it.")
         }
     }

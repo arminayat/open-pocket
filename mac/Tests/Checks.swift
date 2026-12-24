@@ -24,6 +24,7 @@ enum Checks {
             try part("keys", HotkeyChecks.run)
             try part("setup", SetupChecks.run)
             try part("gestures", GestureChecks.run)
+            try part("live sound", SoundChecks.run)
             try part("times and titles", RecordingsChecks.run)
             try part("transcripts", TextChecks.run)
             try part("library", LibraryChecks.run)

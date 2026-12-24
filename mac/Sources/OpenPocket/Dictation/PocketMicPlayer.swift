@@ -11,6 +11,8 @@ final class MP3Decoder {
     private var pcmFormat: AVAudioFormat?
     private var converter: AVAudioConverter?
     private var maxPacketSize = 1441   // largest possible MP3 frame
+    /// What came before the first frame; nil once that was found.
+    private var early: Data? = Data()
 
     init() {
         let me = Unmanaged.passUnretained(self).toOpaque()
@@ -26,8 +28,18 @@ final class MP3Decoder {
         if let stream { AudioFileStreamClose(stream) }
     }
 
+    /// The sound may be joined in its middle, after a transfer or by gestures. There Apple's parser takes any bytes for a
+    /// frame and keeps to that wrong format, so it gets nothing before the first real one.
     func feed(_ data: Data) {
         guard let stream else { return }
+        var data = data
+        if let before = early {
+            data = before + data
+            // A second without one: it isn't the format we know, so Apple's parser may try.
+            guard let start = SoundFrame.first(in: data) ?? (data.count > 4096 ? 0 : nil) else { early = data; return }
+            data = data.dropFirst(start)
+            early = nil
+        }
         data.withUnsafeBytes { raw in
             _ = AudioFileStreamParseBytes(stream, UInt32(raw.count), raw.baseAddress, [])
         }
@@ -56,6 +68,8 @@ final class MP3Decoder {
                          descriptions: UnsafeMutablePointer<AudioStreamPacketDescription>?) {
         guard count > 0, let inFormat, let pcmFormat, let converter, let descriptions else { return }
         let compressed = AVAudioCompressedBuffer(format: inFormat, packetCapacity: count, maximumPacketSize: maxPacketSize)
+        // More than any frame can hold is no sound, and there is no room for it.
+        guard bytes <= compressed.byteCapacity else { return }
         compressed.data.copyMemory(from: data, byteCount: Int(bytes))
         compressed.packetDescriptions?.update(from: descriptions, count: Int(count))
         compressed.packetCount = count

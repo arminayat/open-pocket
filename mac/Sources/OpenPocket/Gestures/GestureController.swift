@@ -51,6 +51,9 @@ final class GestureController: ObservableObject {
     private var streaming = false
     /// The Pocket was asked to record.
     private var starting = false
+    /// The recording that runs is the person's: taps mean nothing then, and gestures never end it. Remembered over a new
+    /// link, after which `ble.recorder` no longer knows how the recording began.
+    private var isTheirs = false
     /// Last switch position we saw. The Pocket repeats MCU&REC&<pos> before every
     /// MCU&STA, so only a real change to call mode may start gestures.
     private var knownMode: SwitchMode = .unknown
@@ -119,25 +122,28 @@ final class GestureController: ObservableObject {
         } else if event.hasPrefix("MCU&STE&") {
             guard starting, !event.hasSuffix("&0") else { return }
             starting = false
-            // A recording this Mac saw begin for something else is the person's: taps mean nothing then.
-            guard ble.recorder.since == nil || ble.recorder.purpose == .gestures else { status = .waiting; return }
+            guard !isTheirs else { status = .waiting; return }
             streaming = true                       // one from before this connection: just listen
             reset()
             status = .listening
         } else if event.hasPrefix("MCU&STA") {
-            starting = false
+            (starting, isTheirs) = (false, false)
             guard enabled, ble.mode == .call else {
                 // Switched off while the Pocket was starting.
-                if ble.recorder.purpose == .gestures { ble.stopRecording() }
+                if ble.recorder.purpose == .gestures { ble.stopRecording() } else { isTheirs = true }
                 return
             }
-            // Started with “Record”, while gestures were paused.
-            guard ble.recorder.purpose != .recording else { return }
+            // Started with “Record”. Gestures that were paused stay so; those that wanted to begin wait.
+            guard ble.recorder.purpose != .recording else {
+                isTheirs = true
+                if status == .starting { status = .waiting }
+                return
+            }
             streaming = true
             reset()
             status = .listening
         } else if event.hasPrefix("MCU&STO") {
-            starting = false
+            (starting, isTheirs) = (false, false)
             if status == .waiting { return startIfPossible() }
             guard streaming else { return }
             streaming = false

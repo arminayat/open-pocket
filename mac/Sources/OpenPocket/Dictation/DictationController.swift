@@ -50,6 +50,8 @@ final class DictationController: ObservableObject {
     private static let tailMs = 400      // audio still arriving after STO
     private static let notification = "dictation"
     private static let wasSending = "Your Pocket was still sending a recording when you pressed its button."
+    /// Shorter ones count as a press by accident and aren't fetched (`Clutter`), and how long this one was isn't known.
+    private static let isKept = "Everything you said is kept as a recording if it was longer than 4 seconds."
 
     init(settings: SettingsStore, ble: PocketBLE) {
         self.settings = settings
@@ -105,7 +107,7 @@ final class DictationController: ObservableObject {
         } else if event == "DISCONNECTED", talking {
             Task { await finish(isComplete: false) }
         } else if event == RecorderState.missed, microphone != nil, ble.mode != .call {
-            tell("Nothing was typed", "\(Self.wasSending) It keeps what you said as a recording.")
+            tell("Nothing was typed", "\(Self.wasSending) \(Self.isKept)")
         }
     }
 
@@ -220,7 +222,7 @@ final class DictationController: ObservableObject {
         live = false
         await player?.drain(timeout: 5)
         // A player that couldn't start has left its reason.
-        var failure = player?.isRunning == true ? nil : notice ?? "No sound arrived from your Pocket."
+        var failure = player?.isRunning == true ? nil : notice ?? (isCut ? Self.wasSending : "No sound arrived from your Pocket.")
         if hexActive {
             hexActive = false
             do { try await HexControl.stopDictation() } catch { failure = error.localizedDescription }
@@ -243,12 +245,15 @@ final class DictationController: ObservableObject {
         levels = Array(repeating: 0, count: levels.count)
         finishing = false
         if let failure {
-            // Shorter ones are taken for a press by accident.
-            if Date().timeIntervalSince(began) > 5 { tell("Nothing was typed", "\(failure) What you said is kept as a recording on your Pocket.") }
+            if isCut {
+                tell("Nothing was typed", "\(failure) \(Self.isKept)")
+            } else if Date().timeIntervalSince(began) > 5 {   // a shorter one may be a press by accident
+                tell("Nothing was typed", "\(failure) What you said is kept as a recording on your Pocket.")
+            }
         } else if !isComplete, !ble.released {
             tell("Not typing any more", "The connection to your Pocket broke off. It keeps the rest as a recording. Press its button to stop.")
         } else if isCut {
-            tell("The first words are missing", "\(Self.wasSending) It keeps everything you said as a recording.")
+            tell("The first words are missing", "\(Self.wasSending) \(Self.isKept)")
         }
     }
 

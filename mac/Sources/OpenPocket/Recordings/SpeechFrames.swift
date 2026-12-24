@@ -21,20 +21,16 @@ struct SpeechFrames {
 
     /// Nil when the file isn't in Pocket's format from start to end.
     init?(_ data: Data) {
-        let bitrates = [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], rates = [22050, 24000, 16000]
         var gain: [UInt8] = [], sampleRate = 0
         let complete = data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Bool in
             var at = 0
             while at + 13 <= bytes.count {
-                // Sync, MPEG-2, Layer III, mono.
-                guard bytes[at] == 0xff, bytes[at + 1] & 0xfe == 0xf2, bytes[at + 3] >> 6 == 3 else { return false }
-                let rate = Int(bytes[at + 2] >> 2) & 3, bitrate = Int(bytes[at + 2] >> 4)
-                guard rate < rates.count, (1..<bitrates.count).contains(bitrate), sampleRate == 0 || sampleRate == rates[rate] else { return false }
-                sampleRate = rates[rate]
+                guard let frame = SoundFrame(bytes, at: at), sampleRate == 0 || sampleRate == frame.sampleRate else { return false }
+                sampleRate = frame.sampleRate
                 // Side information follows the header and an optional checksum; the gain is its bits 30 to 37.
                 let side = at + 4 + (bytes[at + 1] & 1 == 1 ? 0 : 2)
                 gain.append(((bytes[side + 3] & 3) << 6) | (bytes[side + 4] >> 2))
-                at += 72_000 * bitrates[bitrate] / sampleRate + (Int(bytes[at + 2] >> 1) & 1)
+                at += frame.length
             }
             return at >= bytes.count
         }
