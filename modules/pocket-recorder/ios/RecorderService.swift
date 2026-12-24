@@ -5,7 +5,7 @@ import Foundation
 protocol RecorderLink: AnyObject {
   /// Connects, however long that takes, and returns a conversation. `joined`: the recorder was connected already, so it
   /// knows the key. `after`: iOS waits this many seconds before it looks for the recorder, also while the app is paused. It
-  /// may not wait when another app on this iPhone has the recorder.
+  /// connects at once while anything on this iPhone has the recorder.
   func open(_ peripheral: UUID, after seconds: Int) async throws -> (session: PocketSession, joined: Bool)
   func close()
   /// Also true for a connection iOS kept while the app was gone.
@@ -240,6 +240,10 @@ final class RecorderService {
         disconnect()
         (trouble, wait) = (0, Self.awaySeconds)
       } catch {
+        // iOS pauses the app soon after a connection ended. Without a request for the next one it would never come back.
+        hooks.stayAwake(true)
+        // The app's own connection may be what is in the way. A command only ends a request it doesn't want to wait for.
+        if session == nil, orders.isEmpty, isInCharge { hooks.disconnected() }
         disconnect()
         guard isInCharge else { return }
         if let fault = error as? PocketFault, fault == .rejected || fault.kind == .unavailable {
@@ -267,24 +271,42 @@ final class RecorderService {
     }
     defer { patience.cancel() }
     let end = ContinuousClock.now + second * seconds
-    var (session, joined) = try await link.open(peripheral, after: seconds)
+    var (session, joined) = try await open(peripheral, after: seconds)
+    isDue = false
+    /// iOS didn't wait, and nothing needs the recorder before the time is over.
+    func isEarly() -> Bool { end - .now > second * seconds / 2 && isInCharge && orders.isEmpty && !isDue && session.isOpen }
+    // The app's own connection takes a moment to end. Then iOS waits.
+    for pause in [1, 2, 4] where isEarly() {
+      await rest(until: .now + second * pause)
+      guard isEarly() else { break }
+      letGo()
+      (session, joined) = try await open(peripheral, after: seconds)
+    }
+    // Another app has the recorder. iOS pauses this one, and only a connection or a request for one brings it back, so the
+    // service waits on this connection, where it also hears when a recording ends. The recorder may end it if nobody signs in.
+    if isEarly(), !joined {
+      joined = (try? await session.signIn(key: key)) != nil
+      if joined { _ = try? await session.open() }
+    }
     patience.cancel()
-    if joined, .now < end, orders.isEmpty, isInCharge {
-      link.close()
+    if isEarly() {
       hooks.stayAwake(false)
       await rest(until: end)
-      guard isInCharge else { throw PocketFault.disconnected }
-      (session, joined) = try await link.open(peripheral, after: 0)
     }
     hooks.stayAwake(true)
-    self.session = session
-    session.onReply = { [weak self] in self?.heard($0) }
     // Whoever opened the link has signed in; an answer proves it.
     if joined { _ = try await session.isRecording() } else { try await session.signIn(key: key) }
     try await follow(session)
     if !joined { _ = try await session.open() }
     isDue = true
     return session
+  }
+
+  private func open(_ peripheral: UUID, after seconds: Int) async throws -> (session: PocketSession, joined: Bool) {
+    let link = try await link.open(peripheral, after: seconds)
+    session = link.session
+    link.session.onReply = { [weak self] in self?.heard($0) }
+    return link
   }
 
   private func disconnect() {

@@ -30,8 +30,9 @@ final class ShortcutsDesk {
   static let unclear = PocketFault(kind: .unavailable, message: "Open Pocket can’t tell which recording this text belongs to. Put “Get Recording” first in the shortcut, and let it finish before you run it again.")
   static let empty = PocketFault(kind: .unavailable, message: "The transcript is empty.")
   static let tooLong = PocketFault(kind: .unavailable, message: "That text is too long for a transcript.")
-  /// A shortcut that got a recording longer ago than this isn't running any more. Transcribing hours of speech takes a while.
-  static let patience: TimeInterval = 24 * 3600
+  /// A shortcut that got a recording longer ago than this isn't running any more. Transcribing hours of speech takes a while,
+  /// but an automation that failed must not get in the way of its next run, in the evening or the morning after.
+  static let patience: TimeInterval = 10 * 3600
   private static let longest = 2_000_000
 
   private let folder: URL

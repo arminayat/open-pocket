@@ -50,7 +50,7 @@ App Store Connect still has the shorter text of 2026-11-22. Replace it with this
 ### What to test, build 11
 
 > iPhone beta. You need an activated Pocket recorder.
-> - New recordings arrive by themselves, also while Open Pocket is closed. Record something, stop, and look a few minutes later.
+> - New recordings arrive by themselves, also while Open Pocket is closed. Record something, stop, and look a few minutes later. If you share the Pocket with a Mac, allow half an hour.
 > - Record without opening the app: add the control "Record with Pocket" to Control Center or the Lock Screen (iOS 18 or later), or say "Start recording with Open Pocket". Check that your Pocket really starts and stops.
 > - Transcripts from other apps: with iCloud sync on, turn on Transcribe with Hex in Open Pocket on your Mac. Or open a recording and choose Use another app.
 > - In a transcript, tap a line to hear it, hold it to correct it, name a speaker, and fix a word everywhere.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LocalRecording } from '../src/lib/pocket/types';
-import { untranscribed } from '../src/lib/transcription/auto';
+import { untranscribed, waitingNow } from '../src/lib/transcription/auto';
 import { createTranscriptionController } from '../src/lib/transcription/controller';
 import { TranscriptionError } from '../src/lib/transcription/request';
 import { parseTranscriptionCredentials, recordingKey, type TranscriptionCredentials } from '../src/lib/transcription/state';
@@ -127,4 +127,12 @@ test('a failed request pauses until resumed and is never retried; local pre-chec
   await client.autoTranscribe(library, all);
   assert.deepEqual(sent.map(item => item.uri), [library[1].uri, library[0].uri]);
   assert.equal(client.snapshot().autoPaused, false);
+});
+
+test('the question says how many are waiting, and when that isn’t certain yet', () => {
+  assert.equal(waitingNow('recording', 0, 0), '0 recordings are waiting now.');
+  assert.equal(waitingNow('recording', 1, 1), '1 recording is waiting now.');
+  assert.equal(waitingNow('transcript', 3, 3), '3 transcripts are waiting now.');
+  assert.equal(waitingNow('recording', 0, 12), 'Up to 12 recordings are waiting now.');
+  assert.equal(waitingNow('transcript', 0, 1), 'Up to 1 transcript is waiting now.');
 });

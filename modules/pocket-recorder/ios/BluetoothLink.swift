@@ -5,7 +5,7 @@ import Foundation
 /// something happens on it after having ended the app; not after the person swiped the app away.
 @MainActor
 final class BluetoothLink: NSObject, RecorderLink {
-  var isConnected: Bool { peripheral?.state == .connected && !isClosing }
+  var isConnected: Bool { peripheral?.state == .connected && closing == nil }
 
   private let lost: () -> Void
   private var central: CBCentralManager?
@@ -14,8 +14,8 @@ final class BluetoothLink: NSObject, RecorderLink {
   private var opening: CheckedContinuation<(session: PocketSession, joined: Bool), Error>?
   private var session: PocketSession?
   private var joined = false
-  /// The old connection is ending; a new one has to wait for that.
-  private var isClosing = false
+  /// Set while the old connection is ending. A new one has to wait for that, three seconds at most.
+  private var closing: Task<Void, Never>?
   private var watchdog: Task<Void, Never>?
   private var undiscovered = 0
   private var writer: CBCharacteristic?
@@ -49,23 +49,23 @@ final class BluetoothLink: NSObject, RecorderLink {
     watchdog?.cancel()
     session?.closed()
     session = nil
-    guard let central, central.state == .poweredOn, let peripheral, [.connected, .connecting].contains(peripheral.state), !isClosing else { return }
-    isClosing = peripheral.state == .connected
+    guard let central, central.state == .poweredOn, let peripheral, [.connected, .connecting].contains(peripheral.state), closing == nil else { return }
+    let wasConnected = peripheral.state == .connected
     central.cancelPeripheralConnection(peripheral)
-    guard isClosing else { return }
-    Task {
+    guard wasConnected else { return }
+    closing = Task {
       try? await Task.sleep(for: .seconds(3))
-      closed()
+      if !Task.isCancelled { closed() }
     }
   }
   private func closed() {
-    guard isClosing else { return }
-    isClosing = false
+    closing?.cancel()
+    closing = nil
     connect()
   }
 
   private func connect() {
-    guard let wanted, let central, opening != nil, !isClosing else { return }
+    guard let wanted, let central, opening != nil, closing == nil else { return }
     switch central.state {
     case .poweredOn: break
     case .unauthorized, .unsupported: return finish(.failure(PocketFault.unavailable))
@@ -157,7 +157,8 @@ extension BluetoothLink: @preconcurrency CBCentralManagerDelegate {
   func centralManagerDidUpdateState(_ central: CBCentralManager) {
     // Turning Bluetooth off ends every connection without a word.
     if central.state != .poweredOn, session != nil {
-      isClosing = false
+      closing?.cancel()
+      closing = nil
       session?.closed()
       session = nil
       lost()
@@ -176,7 +177,7 @@ extension BluetoothLink: @preconcurrency CBCentralManagerDelegate {
 
   func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
     guard peripheral == self.peripheral else { return }
-    if isClosing { return closed() }
+    if closing != nil { return closed() }
     // News of an earlier connection, while the next one is on its way.
     guard ![.connected, .connecting].contains(peripheral.state) else { return }
     ended()

@@ -375,19 +375,20 @@ final class ICloudDocuments {
         return [["id": id, "text": String(decoding: data, as: UTF8.self)]]
       } catch ICloudError.cancelled { throw ICloudError.cancelled }
       catch ICloudError.account { throw ICloudError.account }
-      catch ICloudError.conflict { return versions(of: source, id: id) }
-      // One unreadable note must not stop the library from syncing. A failed download is tried again.
       catch {
+        if case ICloudError.conflict = error, let versions = versions(of: source, id: id) { return versions }
+        // One unreadable note must not stop the library from syncing. A failed download is tried again.
         try gate.withActive(session) { try? files.startDownloadingUbiquitousItem(at: source) }
         return [["id": id]]
       }
     }
   }
 
-  private func versions(of source: URL, id: String) -> [[String: String]] {
+  /// Nil unless all of them can be read.
+  private func versions(of source: URL, id: String) -> [[String: String]]? {
     let others = (NSFileVersion.unresolvedConflictVersionsOfItem(at: source) ?? []).map(\.url)
     let texts = ([source] + others).compactMap { try? ICloudPolicy.readText($0) }
-    guard texts.count == others.count + 1 else { return [["id": id]] }
+    guard texts.count == others.count + 1 else { return nil }
     readVersions.formUnion(others)
     return texts.map { ["id": id, "text": String(decoding: $0, as: UTF8.self)] }
   }

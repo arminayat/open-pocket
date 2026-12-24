@@ -12,6 +12,7 @@ import { usePocket } from '@/contexts/pocket-context';
 import { useTranscription } from '@/contexts/transcription-context';
 import { unsummarized } from '@/lib/ai/auto';
 import { AI_PROVIDERS, getAiProvider, type AiProvider, type AiProviderId } from '@/lib/ai/providers';
+import { waitingNow } from '@/lib/transcription/auto';
 
 function useBusy() {
   const ai = useAi();
@@ -82,9 +83,10 @@ function AutoSummarize({ provider }: { provider: AiProvider }) {
   const connected = useConnected(provider.id);
   const change = (enabled: boolean) => {
     if (!enabled) { void ai.setAutoSummarize(false); return; }
-    const count = unsummarized(library, transcription.entries, ai.entries, lacksSummary).length;
+    const count = (perhaps: boolean) =>
+      unsummarized(library, transcription.entries, ai.entries, recording => lacksSummary(recording, perhaps)).length;
     Alert.alert(`Summarize automatically with ${provider.name}?`,
-      `Open Pocket will send each finished transcript without a summary to ${provider.name}, one at a time while the app is open. ${provider.billing} ${count === 1 ? '1 transcript is' : `${count} transcripts are`} waiting now. Failed summaries are not retried automatically.`,
+      `Open Pocket will send each finished transcript without a summary to ${provider.name}, one at a time while the app is open. ${provider.billing} ${waitingNow('transcript', count(false), count(true))} Failed summaries are not retried automatically.`,
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn on', onPress: () => void ai.setAutoSummarize(true) }]);
   };
   const status = !connected ? `Connect ${provider.name} first.`

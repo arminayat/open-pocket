@@ -7,7 +7,7 @@ import { SpeakersSection } from '@/components/transcription/speakers-section';
 import { usePocket } from '@/contexts/pocket-context';
 import { useTranscription } from '@/contexts/transcription-context';
 import { throwaway } from '@/lib/pocket/clutter';
-import { untranscribed } from '@/lib/transcription/auto';
+import { untranscribed, waitingNow } from '@/lib/transcription/auto';
 import { knownModels, listsModels } from '@/lib/transcription/models';
 import { getTranscriptionProvider, TRANSCRIPTION_PROVIDERS } from '@/lib/transcription/providers';
 import type { ProviderId, TranscriptionProvider } from '@/lib/transcription/types';
@@ -63,10 +63,10 @@ function AutoTranscribe({ provider }: { provider: TranscriptionProvider }) {
   const disabled = useBusy();
   const change = (enabled: boolean) => {
     if (!enabled) { void transcription.setAutoTranscribe(false); return; }
-    const count = untranscribed(library, transcription.entries,
-      { imports: lacksTranscript, skip: recording => throwaway(recording, dictations) }).length;
+    const count = (perhaps: boolean) => untranscribed(library, transcription.entries,
+      { imports: recording => lacksTranscript(recording, perhaps), skip: recording => throwaway(recording, dictations) }).length;
     Alert.alert(`Transcribe automatically with ${provider.name}?`,
-      `Open Pocket will upload each saved recording without a transcript to ${provider.name}, one at a time while the app is open, and your API account is billed for each. ${count === 1 ? '1 recording is' : `${count} recordings are`} waiting now. Recordings under 4 seconds are skipped.${
+      `Open Pocket will upload each saved recording without a transcript to ${provider.name}, one at a time while the app is open, and your API account is billed for each. ${waitingNow('recording', count(false), count(true))} Recordings under 4 seconds are skipped.${
         transcriber ? ` ${transcriber.name || 'Your other device'} already transcribes, so recordings that came from iCloud are skipped too.` : ''} Failed transcriptions are not retried automatically.`,
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Turn on', onPress: () => void transcription.setAutoTranscribe(true) }]);
   };

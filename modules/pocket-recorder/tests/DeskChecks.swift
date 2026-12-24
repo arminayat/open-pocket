@@ -27,7 +27,8 @@ enum DeskChecks {
     // One run: the newest without a transcript, and its text.
     try shelf([("1", nil), ("2", nil), ("3", "v1"), ("4", nil)])
     check(try desk.recording(withoutText: false).lastPathComponent == "3.mp3", "the newest whose audio is here")
-    clock += 25 * 3600
+    // That run failed. The automation's next one, twelve hours later, may start a moment sooner than the last.
+    clock += 12 * 3600 - 2
     check(try desk.recording(withoutText: true).lastPathComponent == "2.mp3", "the newest without a transcript")
     check(fault { try desk.take(" \n") } == ShortcutsDesk.empty, "no words")
     check(fault { try desk.take(String(repeating: "a", count: 2_000_001)) } == ShortcutsDesk.tooLong, "too many, which the app couldn't read again")

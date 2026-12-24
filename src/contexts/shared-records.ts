@@ -27,9 +27,14 @@ export function useSharedRecords() {
   const transcriber = useMemo(() => deviceId ? deviceThat('transcribes', devices, deviceId) : undefined, [devices, deviceId]);
   const summarizer = useMemo(() => deviceId ? deviceThat('summarizes', devices, deviceId) : undefined, [devices, deviceId]);
   const mac = useMemo(() => deviceId ? deviceThat('usesPocket', devices, deviceId) : undefined, [devices, deviceId]);
-  /** Whether this iPhone may write a transcript for a recording that came through iCloud: no other device has one or makes one. */
-  const lacksTranscript = useCallback((recording: LocalRecording) => !transcriber && unwritten.transcripts.includes(recordingKey(recording)), [transcriber, unwritten]);
-  const lacksSummary = useCallback((recording: LocalRecording) => !summarizer && unwritten.summaries.includes(recordingKey(recording)), [summarizer, unwritten]);
+  /**
+   * Whether this iPhone may write a transcript for a recording that came through iCloud: no other device has one or makes one.
+   * `perhaps`: also while that isn't certain, because the text may still arrive.
+   */
+  const lacksTranscript = useCallback((recording: LocalRecording, perhaps = false) =>
+    !transcriber && (perhaps || unwritten.transcripts.includes(recordingKey(recording))), [transcriber, unwritten]);
+  const lacksSummary = useCallback((recording: LocalRecording, perhaps = false) =>
+    !summarizer && (perhaps || unwritten.summaries.includes(recordingKey(recording))), [summarizer, unwritten]);
   /** From iCloud sync, after each look at the library there. */
   const reportUnwritten = useCallback((found: Unwritten) =>
     setUnwritten(current => JSON.stringify(current) === JSON.stringify(found) ? current : found), []);
