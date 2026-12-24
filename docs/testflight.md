@@ -12,7 +12,7 @@ For maintainers. The iPhone and Mac apps share one App Store Connect app, **Open
 1. Run the [checks](development.md#local-checks).
 2. Raise `expo.ios.buildNumber` in [app.json](../app.json) and commit.
 3. Run `npm run ios:testflight`. The [script](../scripts/testflight.sh) prebuilds, archives and uploads a Release build with the account Xcode is signed in to. The archive stays in the ignored `build/testflight/build-<number>/`. Warnings about missing dSYMs of prebuilt frameworks don't matter.
-4. Wait until Apple has processed it, then set its What to Test. The internal group has it now.
+4. Wait until Apple has processed it, then set its What to Test. The internal group has it now. A build that isn't in the list after a few minutes was refused, although Xcode said "Uploaded". App Store Connect's API has the reason under `/v1/apps/<app>/buildUploads?filter[cfBundleVersion]=<build>`.
 
 An upload alone reaches nobody outside. Work from a clean checkout of the commit, for example a Git worktree.
 

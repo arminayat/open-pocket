@@ -8,7 +8,8 @@ internal import PocketRecorder
 
 struct StartRecordingIntent: AppIntent {
   static let title: LocalizedStringResource = "Start Recording"
-  static let description = IntentDescription("Starts a recording on your Pocket. Keep it near your iPhone.")
+  // Apple refuses the whole build when a text for Siri or Shortcuts names one of its products, such as "iPhone".
+  static let description = IntentDescription("Starts a recording on your Pocket. Keep it close by.")
 
   func perform() async throws -> some IntentResult {
     try await Recorder.start()
