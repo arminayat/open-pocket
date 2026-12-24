@@ -129,17 +129,6 @@ enum GestureAction: Codable, Equatable {
     }
 }
 
-/// An app a rule is limited to, by bundle ID; the name is for display.
-struct GestureApp: Codable, Hashable {
-    var bundleID: String
-    var name: String
-
-    static var frontmost: GestureApp? {
-        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier else { return nil }
-        return GestureApp(bundleID: id, name: app.localizedName ?? id)
-    }
-}
-
 struct GestureRule: Codable, Identifiable, Equatable {
     var id = UUID()
     var gesture: GestureKind
@@ -147,7 +136,7 @@ struct GestureRule: Codable, Identifiable, Equatable {
     var minConfidence: Double = 0.6
     var action: GestureAction
     var enabled = true
-    var app: GestureApp?              // nil = any app; missing in rules saved before per-app rules
+    var app: MacApp?              // nil = any app; missing in rules saved before per-app rules
 
     var whenText: String {
         "\(gesture.label) · \(location?.rawValue ?? "anywhere") · ≥ \(Int((minConfidence * 100).rounded()))%"
@@ -225,7 +214,7 @@ final class GestureRuleStore: ObservableObject {
     /// The most specific enabled rule wins. Rules for the app in front replace rules for any app
     /// for that gesture; then one for a spot on the Pocket beats one for anywhere.
     func decide(kind: GestureKind, confidence: Double, location: TapLocation?, locationConfidence: Double,
-                app: GestureApp? = nil) -> (GestureRule?, GestureOutcome) {
+                app: MacApp? = nil) -> (GestureRule?, GestureOutcome) {
         let forGesture = rules.filter { $0.enabled && $0.gesture == kind }
         let inApp = forGesture.filter { $0.app != nil && $0.app?.bundleID == app?.bundleID }
         let candidates = (inApp.isEmpty ? forGesture.filter { $0.app == nil } : inApp).enumerated()

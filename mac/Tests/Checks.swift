@@ -11,7 +11,8 @@ import Foundation
     check(condition(), what, file: file, line: line)
 }
 
-/// Every check for the Mac app that needs no Pocket, no Hex and no internet: `bash mac/Tests/run.sh`. Made-up data only.
+/// Every check for the Mac app that needs no Pocket, no Hex and no internet: `bash mac/Tests/run.sh`, or only some parts:
+/// `bash mac/Tests/run.sh dictation "Pocket Mic"`. Made-up data only.
 @main
 enum Checks {
     @MainActor fileprivate static var count = 0
@@ -25,6 +26,8 @@ enum Checks {
             try part("setup", SetupChecks.run)
             try part("gestures", GestureChecks.run)
             try part("live sound", SoundChecks.run)
+            try await part("Pocket Mic", PlayerChecks.run)
+            try await part("dictation", DictationChecks.run)
             try part("times and titles", RecordingsChecks.run)
             try part("transcripts", TextChecks.run)
             try part("library", LibraryChecks.run)
@@ -33,19 +36,24 @@ enum Checks {
             try await part("account", AccountChecks.run)
             try await part("downloads", DownloadChecks.run)
             try await part("Hex", HexChecks.run)
+            try await part("thoughts", ThoughtChecks.run)
             try await part("notes export", ExportChecks.run)
             try await part("assistants", AssistantChecks.run)
         } catch { print("FAILED: \(error)"); exit(1) }
-        print("All \(count) checks passed.")
+        print(names.isEmpty ? "All \(count) checks passed." : "\(count) checks passed.")
     }
 
+    private static let names = CommandLine.arguments.dropFirst()
+
     @MainActor private static func part(_ name: String, _ run: () throws -> Void) throws {
+        guard names.isEmpty || names.contains(name) else { return }
         let before = count
         try run()
         print("\(name): \(count - before)")
     }
 
     @MainActor private static func part(_ name: String, _ run: () async throws -> Void) async throws {
+        guard names.isEmpty || names.contains(name) else { return }
         let before = count
         try await run()
         print("\(name): \(count - before)")

@@ -11,6 +11,7 @@ final class RecordingsModel {
     let export: NotesExport
     let reminders = TodoReminders()
     let assistants: AssistantAccess
+    let thoughts: Thoughts
     /// What the Recordings page shows and is in the middle of.
     let page: RecordingsPage
     let search = RecordingSearch()
@@ -26,7 +27,7 @@ final class RecordingsModel {
     private var linked: String?
     /// Nil until the key was looked for.
     private var hasKey: Bool?
-    private static let gestureKey = "gestureRecordings"
+    private static let gestureKey = "gestureRecordings", thought = "thought"
 
     init(source: RecordingsStore.Source, ble: PocketBLE, settings: SettingsStore, dictation: DictationController, gestures: GestureController) {
         let store = RecordingsStore(source: source)
@@ -38,22 +39,6 @@ final class RecordingsModel {
         export.folder = { store.folder }
         assistants = AssistantAccess(store: store, file: store.supportFile("assistants.json"))
         stillRecording = StillRecording(ble: ble, settings: settings, gestures: gestures)
-
-        var pocket = PocketDownloads.Hooks()
-        pocket.session = { ble.session }
-        pocket.isFree = {
-            // With gestures on, the next press of the button is for them, also while they are paused.
-            ble.status == .connected && dictation.phase == .idle && !(gestures.isActive && ble.mode == .call)
-                && !ble.recorder.recording && !ble.recorder.isStarting
-        }
-        pocket.isOn = { Self.fetches(settings, store) }
-        pocket.library = {
-            let known = Set(store.snapshot.recordings.map(\.manifest.id)).union(Self.gestureRecordings)
-            return .init(known: store.isSettled ? known : nil, deletions: store.records.deletions, dictations: store.records.dictations,
-                         isShared: store.records.other(\.fetches) != nil)
-        }
-        pocket.download = { file, url, progress in try await ble.download(file, to: url, progress: progress) }
-        pocket.listed = { store.addDictations(Self.dictations(in: $0)) }
 
         var work = HexQueue.Hooks()
         work.recordings = { store.snapshot.recordings }
@@ -70,6 +55,34 @@ final class RecordingsModel {
         work.save = { [page] in store.setTranscript($1, of: $0, source: "hex", model: $2, date: $3, undo: page.undo) }
         let hex = HexQueue(hooks: work)
         self.hex = hex
+
+        var ideas = Thoughts.Hooks()
+        ideas.record = { ble.startRecording() }
+        ideas.find = { id in store.snapshot.recordings.first { $0.manifest.id == id } }
+        ideas.transcribe = { Self.transcribe($0, hex, dictation) }
+        ideas.failure = { if case .failed(let why)? = hex.jobs[$0.id] { return why } else { return nil } }
+        ideas.remind = { [reminders] in settings.remindsOfThoughts ? await reminders.add(thought: $0, of: $1) : false }
+        ideas.tick = { GestureFeedback.play("Tink") }
+        ideas.tell = { title, body in Notifications.shared.ask { Notifications.shared.show(Self.thought, title: title, body: body) } }
+        ideas.forget = { Notifications.shared.cancel(Self.thought) }
+        let thoughts = Thoughts(hooks: ideas)
+        self.thoughts = thoughts
+
+        var pocket = PocketDownloads.Hooks()
+        pocket.session = { ble.session }
+        pocket.isFree = {
+            // With gestures on, the next press of the button is for them, also while they are paused.
+            ble.status == .connected && dictation.phase == .idle && !(gestures.isActive && ble.mode == .call)
+                && !ble.recorder.recording && !ble.recorder.isStarting
+        }
+        pocket.isOn = { Self.fetches(settings, store) }
+        pocket.library = {
+            let known = Set(store.snapshot.recordings.map(\.manifest.id)).union(Self.gestureRecordings)
+            return .init(known: store.isSettled ? known : nil, deletions: store.records.deletions, dictations: store.records.dictations,
+                         wanted: Set(thoughts.waiting), isShared: store.records.other(\.fetches) != nil)
+        }
+        pocket.download = { file, url, progress in try await ble.download(file, to: url, progress: progress) }
+        pocket.listed = { store.addDictations(Self.dictations(in: $0)) }
         pocket.save = { @MainActor audio, manifest in
             hex.fetched(manifest.id)
             try await store.add(audio, manifest)
@@ -77,6 +90,7 @@ final class RecordingsModel {
         downloads = PocketDownloads(hooks: pocket)
         _ = Self.markedSince
         dictation.onTyped = { name in if let day = PocketDownloads.day(of: name) { store.addDictations(["\(day)/\(name)"]) } }
+        dictation.onThought = { thoughts.begin() }
     }
 
     /// `open` shows the Recordings page.
@@ -84,6 +98,11 @@ final class RecordingsModel {
         store.onChange = { [weak self] in self?.libraryChanged() }
         store.connect()
         stillRecording.start(open: open)
+        Notifications.shared.onOpen[Self.thought] = { [weak self] in
+            if let id = self?.thoughts.latest { self?.open(link: RecordingNote.link(id)) }
+            open()
+        }
+        hex.$jobs.receive(on: RunLoop.main).sink { [weak self] _ in self?.thoughts.changed() }.store(in: &bag)
         assistants.start()
         ble.$status.removeDuplicates().receive(on: RunLoop.main).filter { $0 == .connected }
             .sink { [weak self] _ in self?.downloads.connected() }.store(in: &bag)
@@ -102,6 +121,7 @@ final class RecordingsModel {
         }
         downloads.changed()
         hex.changed()
+        thoughts.changed()
         export.changed()
         followLink()
     }
@@ -140,10 +160,12 @@ final class RecordingsModel {
 
     /// Every message from the Pocket, after dictation and gestures have seen it.
     func handle(_ event: String) {
+        thoughts.handle(event, ble.recorder)
         if event.hasPrefix("MCU&STA&") {
             let stamp = String(event.dropFirst("MCU&STA&".count))
             downloads.started(stamp)
-            if gestures.isListening, let day = PocketDownloads.day(of: stamp) {
+            guard let day = PocketDownloads.day(of: stamp) else { return }
+            if gestures.isListening {
                 store.addDictations(["\(day)/\(stamp)"])
                 Self.gestureRecordings.insert("\(day)/\(stamp)")
             }
@@ -184,8 +206,10 @@ final class RecordingsModel {
         if store.recording(recording.id)?.spoken != nil { page.replacing = recording } else { transcribeNow(recording) }
     }
 
+    func transcribeNow(_ recording: LibraryRecording) { Self.transcribe(recording, hex, dictation) }
+
     /// Hex is opened if it has to be.
-    func transcribeNow(_ recording: LibraryRecording) {
+    private static func transcribe(_ recording: LibraryRecording, _ hex: HexQueue, _ dictation: DictationController) {
         if dictation.hexState == .notRunning { HexApp.open() }
         hex.transcribe(recording)
     }

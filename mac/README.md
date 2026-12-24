@@ -2,7 +2,7 @@
 
 Use your Pocket as a microphone for dictation, tap it to run shortcuts, and keep, read and search everything it records. Click the menu-bar icon to open the window. Right-click for quick actions.
 
-[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Set up](#set-up) · [Dictation](#test-dictation) · [Gestures](#gestures) · [Recordings](#recordings) · [Repair Pocket Mic](#repair-pocket-mic) · [Build and run](#build-and-run)
+[Join the TestFlight beta](https://testflight.apple.com/join/qkq1GB2v) · [Set up](#set-up) · [Dictation](#test-dictation) · [More with the button](#more-with-the-button) · [Gestures](#gestures) · [Recordings](#recordings) · [Repair Pocket Mic](#repair-pocket-mic) · [Build and run](#build-and-run)
 
 | macOS 14 or later | TestFlight | Local or Developer ID build |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ Click a step in the bar at the top to jump to it. **Set up later** closes the se
 2. **Connect.** Allow Bluetooth, keep the recorder close and press its side button once if it’s asleep. It talks to one device at a time: close the official Pocket app. If your iPhone has Open Pocket, turn on **Share Pocket with my Mac** in its settings, then close it. The step turns green once your Pocket is connected.
 3. **Pocket Mic.** Install the virtual microphone as described [below](#install-pocket-mic).
 4. **Dictation app.** Choose the app you have and its hotkey, as in [Test dictation](#test-dictation). If you have none, get [Hex](#hex).
-5. **Accessibility.** Click **Open System Settings** and turn on Open Pocket under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press your dictation app’s hotkey. [Hex](#hex) doesn’t need it, so with Hex the step is optional: allow it only for gesture actions that press keys, or click **Skip**.
+5. **Accessibility.** Click **Open System Settings** and turn on Open Pocket under **Privacy & Security → Accessibility** (on macOS 27: **Device Control and Data Access**, listed as **OpenPocket**). This lets it press your dictation app’s hotkey. [Hex](#hex) doesn’t need it, so with Hex the step is optional: allow it only for gesture actions that press keys and for [sending with one more press](#more-with-the-button), or click **Skip**.
 
 Open Pocket contacts Pocket’s servers only while you sign in. It asks once for your account ID, keeps the derived key and discards the sign-in. Keep the key private, because anyone with it can connect to your recorder. After **Paste key**, Open Pocket clears the clipboard. To replace the key, use the **Key** menu in **Settings → Recorder**. If the connection stalls, use **Reconnect** in the same section.
 
@@ -92,15 +92,32 @@ The first line should start with `d` for directory. The second command should id
    - To select Pocket Mic in your dictation app yourself, turn off **Switch to Pocket Mic while dictating**.
 5. Put the recorder’s switch in **Normal** mode. Click in the note, press the side button once, speak, then press again. Your dictation app should insert the text at the cursor.
 
-![Dictate showing the connected recorder, configured hotkey and Pocket Mic status](../docs/images/mac-dictate.png)
+![Dictate with the connected recorder, Hex as the dictation app and what each way to press the button does](../docs/images/mac-dictate.png)
 
 Open Pocket also switches back when it quits. After a crash, it switches back the next time it opens.
 
-If something dictation needs is missing, such as a closed Hex, the Pocket’s button makes a recording instead. A notification says so, and the **Dictate** page says what to do. **Pause dictation** does the same on purpose. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
+If something dictation needs is missing, such as the hotkey, the Pocket’s button makes a recording instead. A notification says so, and the **Dictate** page says what to do. **Pause dictation** does the same on purpose. If the keyboard shortcut works manually but Open Pocket can’t trigger it, verify the shortcut and Accessibility entry for the build you launched. After rebuilding locally, you may need to remove the old entry and add the new app again. **Recent dictations** can show text from OpenWhispr’s or Hex’s local history, read-only.
+
+### When nothing was typed
+
+Start talking right after the press, even if your dictation app takes a moment: it gets everything from the first word. If it didn’t get the sound after all, a notification tells you why, and what you said isn’t lost. With [Hex](#hex) on this Mac, click **Copy the text** in the notification, on the **Dictate** page or in the menu-bar menu (**Copy what wasn’t typed**). Hex writes it down, and you paste it with **⌘V**. Open Pocket keeps the last one until you quit it. The recording is on your Pocket, too.
+
+### More with the button
+
+Turn these on under **Dictate → Your Pocket’s button**.
+
+- **Send it, too.** Press once more right after the end, and Open Pocket hits Return as soon as the text is there, for a chat message or a prompt. It does so only in the app the text went to. Within two seconds of the end a press always means this, so wait that long before you dictate again. It needs the Accessibility permission, also with Hex.
+- **Save a thought** (with Hex). Press twice quickly, talk after the tick, then press. Nothing is typed. The recording appears under **Recordings** with its text, and a notification shows how it begins. **Add thoughts to Reminders** makes a reminder of each one, too.
+
+Don’t press three times in a row and hold the button: that is how a Pocket is reset.
+
+**Types into**, on the same page and in the menu-bar menu, chooses one app that always gets the text, for example while you walk around the room. Open Pocket brings it to the front, and your dictation app types where its cursor was.
 
 ### Hex
 
-[Hex](https://anoma.ly/hex/) works without a hotkey. Choose **Hex** as the dictation app: Open Pocket asks the running Hex, through Hex’s local API on this Mac, to dictate from **Pocket Mic** for each press and to stop on the next. Hex pastes the text as usual. Your Hex microphone, shortcut and the Mac’s default input stay as they are, so **Settings → Microphone** has nothing to switch, and Open Pocket needs no Accessibility permission for it. The first time, click **Turn it on in Hex** in the setup’s Dictation app step: it turns on Hex’s **Labs › Pick the microphone from the CLI**, which lets Open Pocket name the microphone. Hex must be running.
+[Hex](https://anoma.ly/hex/) works without a hotkey. Choose **Hex** as the dictation app: Open Pocket asks Hex, through its local API on this Mac, to dictate from **Pocket Mic** for each press and to stop on the next. Hex pastes the text as usual. Your Hex microphone, shortcut and the Mac’s default input stay as they are, so **Settings → Microphone** has nothing to switch, and Open Pocket needs no Accessibility permission for it. The first time, click **Turn it on in Hex** in the setup’s Dictation app step: it turns on Hex’s **Labs › Pick the microphone from the CLI**, which lets Open Pocket name the microphone. If Hex is closed, your next press opens it. If you use Hex with a hotkey so far, **Connect Hex directly** on the **Dictate** page does both steps.
+
+Names, clean-up, spoken commands and pasting again are up to your dictation app. Open Pocket only gives it the sound.
 
 Hex can also [transcribe your recordings](#transcripts). Dictation always goes first.
 
@@ -134,9 +151,10 @@ Click the menu-bar icon to open the window. Right-click it for these items.
 
 - The recorder’s status, and its battery level when low.
 - **Start recording** or **Stop recording** on the Pocket, and **Get n recordings** when some are waiting on it.
+- **Copy what wasn’t typed**, when a dictation didn’t reach your dictation app and Hex is installed.
 - **Copy last dictation**, when your dictation app is OpenWhispr or Hex.
 - **Recent recordings** lists the five newest.
-- **Gestures**, and **Pause dictation** if you dictate.
+- **Gestures**, and **Pause dictation** and **Types into** if you dictate.
 - **Release Pocket for iPhone** or **Connect to Pocket**.
 - **Show Open Pocket**, **Settings…** and **Quit Open Pocket**.
 
@@ -218,7 +236,8 @@ Run `bash mac/Tests/PocketMicChecks.sh` with the signed TestFlight app in Applic
 For the app checks below, build the local app first and supply your own sample files where needed.
 
 ```sh
-"mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --loopback-test file.mp3       # audio path into Pocket Mic
+# audio path into Pocket Mic, without a window. Through `open`, or macOS asks for the microphone in your terminal’s name
+open -n -g -j -W --stdout result.txt "mac/build/Open Pocket.app" --args --loopback-test "$PWD/file.mp3"
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --gesture-test "session-folder"   # detector on a recorded session
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --train-locations "session-folder" out.json
 "mac/build/Open Pocket.app/Contents/MacOS/OpenPocket" --snapshot "mac/build/previews"               # render every screen and setup step to PNG with sample data

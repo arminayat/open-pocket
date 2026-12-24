@@ -158,7 +158,7 @@ private struct AccessibilityStep: View {
         VStack(alignment: .leading, spacing: 14) {
             if model.settings.app.viaHex {
                 StatusLine(ok: true, text: "Hex doesn’t need this: Open Pocket asks Hex directly.")
-                Text("Allow it only if you want gestures to press keys, like next slide, play or pause, or mute in Zoom. You can skip this and allow it later.")
+                Text("Allow it only if you want gestures to press keys, like next slide or mute in Zoom, or your Pocket’s button to send what you dictated. You can skip this and allow it later.")
             } else {
                 Text("When you press the Pocket’s button, Open Pocket presses your dictation app’s hotkey for you. macOS only allows that with Accessibility permission.")
             }
@@ -166,7 +166,7 @@ private struct AccessibilityStep: View {
                 StatusLine(ok: true, text: "Allowed.")
             } else {
                 if model.settings.app.viaHex {
-                    Button("Allow for gestures") { Hotkey.openAccessibilitySettings() }.buttonStyle(SecondaryButtonStyle())
+                    Button("Allow…") { Hotkey.openAccessibilitySettings() }.buttonStyle(SecondaryButtonStyle())
                 } else {
                     Button("Open System Settings") { Hotkey.openAccessibilitySettings() }.buttonStyle(PrimaryButtonStyle())
                 }
@@ -217,7 +217,7 @@ private struct DoneStep: View {
         if model.settings.recordingsOnly { return "Press your Pocket’s button to record, and once more to stop. New recordings arrive here by themselves." }
         if !model.setupComplete { return "Your recordings arrive here by themselves. Dictation works once the steps below are done." }
         return "Press your Pocket’s button, talk, and press it again. What you said appears wherever your cursor is. "
-            + "To record a meeting or a thought instead, click Record under Recordings."
+            + "To record a meeting instead, click Record under Recordings."
     }
 }
 
@@ -271,6 +271,8 @@ struct HexSetup: View {
             case .notInstalled:
                 Text("Hex is a free dictation app that turns speech into text on this Mac. Install it, open it once and choose a speech model.")
                 Button("Get Hex") { HexApp.get() }.buttonStyle(SecondaryButtonStyle(compact: true))
+            case .notRunning where model.dictationAppDone:
+                ready("Hex is ready. It’s closed right now, and your next press opens it.")
             case .notRunning:
                 Text("Hex isn’t open. Open Pocket talks to it on this Mac only; nothing is sent anywhere.")
                 Button("Open Hex") { HexApp.open() }.buttonStyle(SecondaryButtonStyle(compact: true))
@@ -278,11 +280,14 @@ struct HexSetup: View {
                 Text("Open Pocket has to tell Hex to listen to your Pocket. Hex allows that once Labs › Pick the microphone from the CLI is on.")
                 Button("Turn it on in Hex") { model.enableHexMicLab() }.buttonStyle(PrimaryButtonStyle())
             case .ready:
-                Label("Hex is ready. Press your Pocket’s button to dictate, and Hex pastes the text as usual.", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(Palette.chipGreenText)
+                ready("Hex is ready. Press your Pocket’s button to dictate, and Hex pastes the text as usual.")
             }
             if let e = model.hexError { Text(e).foregroundStyle(Palette.warn) }
         }
         .font(.system(size: 13))
+    }
+
+    private func ready(_ text: String) -> some View {
+        Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(Palette.chipGreenText)
     }
 }

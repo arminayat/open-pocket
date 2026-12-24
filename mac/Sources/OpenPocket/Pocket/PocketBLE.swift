@@ -333,7 +333,10 @@ extension PocketBLE: CBCentralManagerDelegate {
         switch c.state {
         case .poweredOn: connectOrScan()
         case .unauthorized: status = .unauthorized
-        case .poweredOff: if !released { status = .bluetoothOff }
+        case .poweredOff, .resetting:
+            // The link is gone, and macOS doesn't promise to say so.
+            if peripheral != nil { linkEnded() }
+            if !released { status = c.state == .poweredOff ? .bluetoothOff : .searching }
         default: break
         }
     }
@@ -367,7 +370,7 @@ extension PocketBLE: CBCentralManagerDelegate {
         scheduleRetry(after: 2)
     }
 
-    func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+    private func linkEnded() {
         log.info("disconnected")
         loginTimer?.cancel()
         finishReplies()
@@ -379,6 +382,12 @@ extension PocketBLE: CBCentralManagerDelegate {
         peripheral = nil
         endSession()
         announce("DISCONNECTED")
+    }
+
+    func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        linkEnded()
+        // Nothing to look for until Bluetooth is back.
+        guard c.state == .poweredOn else { return }
         if released {
             status = .released
         } else if status == .keyRejected {

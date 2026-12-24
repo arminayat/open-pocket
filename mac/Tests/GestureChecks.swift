@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 enum GestureChecks {
     static let zoom = GesturePreset.zoom
-    static let safari = GestureApp(bundleID: "com.apple.Safari", name: "Safari")
+    static let safari = MacApp(bundleID: "com.apple.Safari", name: "Safari")
 
     static func run() throws {
         defer { UserDefaults.standard.removePersistentDomain(forName: ProcessInfo.processInfo.processName) }
@@ -19,7 +19,7 @@ enum GestureChecks {
             GestureRule(gesture: .tap3, location: nil, minConfidence: 0.7, action: .keys(.commandShift(9, "V")), app: zoom),
         ]
         func decide(_ kind: GestureKind, _ confidence: Double = 0.9, at spot: TapLocation? = nil, sure: Double = 0.9,
-                    in app: GestureApp?) -> (GestureRule?, GestureOutcome) {
+                    in app: MacApp?) -> (GestureRule?, GestureOutcome) {
             store.decide(kind: kind, confidence: confidence, location: spot, locationConfidence: sure, app: app)
         }
         check(decide(.tap2, in: zoom).0?.app == zoom)

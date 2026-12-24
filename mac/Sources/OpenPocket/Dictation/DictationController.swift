@@ -1,84 +1,84 @@
-import AVFoundation
-import AppKit
 import Combine
+import Foundation
 
 /// Press, talk, press: the Pocket becomes the dictation app's microphone.
 ///
-/// On the Pocket's STA: switch the default input to Pocket Mic, press the
-/// dictation app's hotkey, then play the Pocket's live MP3 into Pocket Mic
-/// (buffered from the press, so the first words survive while the app opens
-/// its mic). On STO: let the audio drain, press the hotkey again, restore the input.
-/// Hex is asked through its local API instead (`HexControl`): it records that one dictation
-/// from Pocket Mic, so neither the input switch nor the hotkey is needed.
-/// Only the person stops the Pocket. When a press can't be typed, it goes on as an ordinary recording and they are told.
+/// At the first press the dictation app is told to listen to Pocket Mic (`DictationDriver`), and the Pocket's live sound is
+/// played there from the first word on, however long the app takes to listen (`PocketMicPlayer`). At the second press the rest
+/// is played, the app is told to stop, and it types. The words are the app's business. Open Pocket answers for the sound: what
+/// didn't get to the app is kept, and the person is told.
+///
+/// Two more things can be switched on: a press right after the end sends what was typed, and two quick presses record a
+/// thought. Only the person stops the Pocket, except for the recording that a press for sending begins.
+/// Main thread.
 final class DictationController: ObservableObject {
     enum Phase: Equatable { case idle, starting, listening, finishing }
 
+    /// Of the newest dictation.
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var startedAt: Date?
-    @Published private(set) var levels: [Float] = Array(repeating: 0, count: 48)
+    @Published private(set) var levels = DictationController.silence
+    /// Where the text goes; nil while Open Pocket itself is in front.
     @Published private(set) var targetApp: String?
+    /// What the person should know about the last press.
     @Published var notice: String?
+    /// The last dictation that wasn't typed.
+    @Published private(set) var kept: KeptDictation?
     /// Whether Hex can take a dictation; refreshed by `AppModel` while Hex is the chosen app.
     @Published var hexState: HexControl.State = .notRunning
-    /// The recording on the Pocket, by its name, once the dictation app got all of it.
+    /// The recording on the Pocket, by its name, that nobody needs: the dictation app got all of it, or a press sent it.
     var onTyped: (String) -> Void = { _ in }
+    /// Two quick presses: the person has a thought to record.
+    var onThought: () -> Void = {}
 
-    private let settings: SettingsStore
-    private let ble: PocketBLE
-    private var talking = false
-    private var live = false
-    /// The recording this dictation is, by its name.
-    private var recording = ""
-    /// Its first words are missing, so it stays a recording too.
-    private var isCut = false
+    var hooks: Hooks
+    let settings: SettingsStore
+    /// Takes the sound that arrives.
+    private var talking: Dictation?
+    /// The last one that was to be typed.
+    private var last: Dictation?
+    /// The one the dictation app is busy with.
+    private var typing: Dictation?
+    /// One after another: the next one waits, with its sound, until the dictation app is done with this one.
+    private var work: Task<Void, Never>?
+    /// The recording a press for sending began, by its name, until the Pocket has stopped it.
+    private var extra: String?
     /// The notice is about something that keeps dictation from working, so it goes when that is solved.
     private var isBlocked = false
-    private var buffered: [Data] = []
-    private var decoder: MP3Decoder?
-    private var player: PocketMicPlayer?
-    // A settings change during dictation must not strand the key we pressed.
-    private var activeHotkey: (shortcut: Shortcut, style: HotkeyStyle)?
-    private var startTask: Task<Void, Never>?
-    private var finishing = false
-    private var hexActive = false
-    /// This dictation moved the Mac's input to Pocket Mic and must move it back.
-    private var switchedInput = false
 
-    private static let settleMs = 150    // let CoreAudio apply the input switch
-    private static let micOpenMs = 350   // the dictation app needs a moment to open its mic
-    private static let tailMs = 400      // audio still arriving after STO
-    private static let notification = "dictation"
+    /// A press this soon after the end sends. The Pocket's messages take longer than a double click.
+    static let sendsWithin: TimeInterval = 2
+    /// Two presses this close together at the start are for a thought. A short word, such as “yes”, takes longer.
+    static let thoughtWithin: TimeInterval = 1
+    /// A shorter dictation may be a press by accident, so its failure isn't worth a notification.
+    private static let accident: TimeInterval = 2
+    /// When the newest dictation was over.
+    var endedAt: Date? { last?.ended }
+
+    private static let silence = [Float](repeating: 0, count: 48)
     private static let wasSending = "Your Pocket was still sending a recording when you pressed its button."
     /// Shorter ones count as a press by accident and aren't fetched (`Clutter`), and how long this one was isn't known.
     private static let isKept = "Everything you said is kept as a recording if it was longer than 4 seconds."
 
-    init(settings: SettingsStore, ble: PocketBLE) {
-        self.settings = settings
-        self.ble = ble
-        InputSwitch.recover(choice: settings.returnInputUID, switching: settings.switchInput)
-    }
+    init(settings: SettingsStore, hooks: Hooks) { (self.settings, self.hooks) = (settings, hooks) }
 
-    /// True while gestures own call mode; side-button presses there aren't dictation.
-    var gesturesActive: () -> Bool = { false }
-    /// Whether macOS lets Open Pocket press keys.
-    var isTrusted: () -> Bool = { Hotkey.isTrusted() }
+    /// Only Hex can be told to type nothing after all.
+    private var hasThoughts: Bool { settings.savesThoughts && settings.app.viaHex }
 
-    /// Where the Pocket's sound goes. Without it this Mac isn't a microphone, so a press makes an ordinary recording.
-    private var microphone: AudioDeviceID? { settings.paused || settings.recordingsOnly ? nil : AudioDevices.pocketMic }
+    /// Without Pocket Mic this Mac isn't a microphone, so a press makes an ordinary recording.
+    private var isMicrophone: Bool { !settings.paused && !settings.recordingsOnly && hooks.hasMicrophone() }
 
-    /// What keeps dictation from working right now, if anything, and what helps.
+    /// What keeps dictation from working right now, if anything, and what helps. A closed Hex doesn't: it's opened.
     func blocker() -> (what: String, fix: String)? {
         if !settings.app.isChosen { return ("No dictation app is chosen yet", "Choose one in Setup to dictate.") }
         if settings.app.viaHex {
             switch hexState {
             case .notInstalled: return ("Hex isn’t installed", "Get it in Setup to dictate.")
-            case .notRunning: return ("Hex isn’t open", "Open Hex to dictate.")
             case .needsMicLab: return ("Hex doesn’t let Open Pocket choose its microphone yet", "Allow that in Setup to dictate.")
-            case .ready: return nil
+            case .notRunning, .ready: return nil
             }
         }
-        if !isTrusted() { return ("Open Pocket can’t press your hotkey yet", "Allow it under Accessibility in Setup to dictate.") }
+        if !hooks.isTrusted() { return ("Open Pocket can’t press your hotkey yet", "Allow it under Accessibility in Setup to dictate.") }
         if settings.shortcut == nil { return ("No hotkey is set for \(settings.app.called) yet", "Set it in Setup to dictate.") }
         return nil
     }
@@ -88,213 +88,362 @@ final class DictationController: ObservableObject {
         if isBlocked, blocker() == nil { (isBlocked, notice) = (false, nil) }
     }
 
-    func finishNow() { ble.stopRecording() }
+    func finishNow() { hooks.stopRecording() }
 
-    /// Sample state for `--snapshot` renders.
-    func applyPreview(listening: Bool) {
-        phase = listening ? .listening : .idle
-        startedAt = listening ? Date().addingTimeInterval(-6) : nil
-        targetApp = listening ? "Terminal" : nil
-        levels = listening ? (0..<levels.count).map { i in i < 30 ? Float(abs(sin(Double(i) * 1.7))) * 0.9 + 0.1 : 0.05 } : levels
-    }
+    /// The app quits: no key stays down, and the Mac gets its microphone back.
+    func quit() { typing?.driver?.release() }
+
+    // MARK: The button
 
     func handle(event: String) {
         if event.hasPrefix("MCU&STA") {
-            begin(String(event.dropFirst("MCU&STA&".count)))
+            pressed(String(event.dropFirst("MCU&STA&".count)))
         } else if event.hasPrefix("MCU&STO") {
-            if !talking { Notifications.shared.cancel(Self.notification) }
-            Task { await finish(isComplete: true) }
-        } else if event == "DISCONNECTED", talking {
-            Task { await finish(isComplete: false) }
-        } else if event == RecorderState.missed, microphone != nil, ble.mode != .call {
-            tell("Nothing was typed", "\(Self.wasSending) \(Self.isKept)")
+            stopped(isComplete: true)
+        } else if event == "DISCONNECTED" {
+            stopped(isComplete: false)
+        } else if event == RecorderState.missed, isMicrophone, hooks.mode() != .call {
+            tell("Nothing was typed", "\(Self.wasSending) \(Self.isKept)\(hasThoughts ? " For a thought, press twice again." : "")")
         }
     }
 
-    func handle(audio data: Data) {
-        guard talking else { return }
-        if live, let decoder { decoder.feed(data) } else { buffered.append(data) }
-    }
+    func handle(audio data: Data) { talking?.hear(data) }
 
-    private func begin(_ name: String) {
-        guard let mic = microphone else { return }
-        if ble.mode == .call {
-            if gesturesActive() { return }
+    /// The Pocket began a recording.
+    private func pressed(_ name: String) {
+        guard isMicrophone, talking?.name != name else { return }
+        if hooks.mode() == .call {
+            if hooks.hasGestures() { return }
             notice = "The switch is in call mode (contact mic), so this is saved as a recording, not dictated. Slide it to normal for voice."
             return
         }
-        guard !talking, !finishing else {
-            return onlyRecords("\(settings.app.called.startingSentence) is still busy with your last dictation, so your Pocket saves this as a recording.")
-        }
+        // Its end was missed.
+        if talking?.ended == nil { talking?.end(at: hooks.now(), isComplete: false) }
+        (talking, extra) = (nil, nil)
+        if sends(name) { return }
+        (notice, isBlocked) = (nil, false)
         if let (what, fix) = blocker() {
-            onlyRecords("\(what), so your Pocket saves this as a recording.", fix: fix)
-            isBlocked = true
+            let recording = Dictation(name: name, began: hooks.now(), isCut: hooks.isLate())
+            talking = recording
+            return onlyRecord(recording, "\(what).", fix: fix)
+        }
+        guard let driver = hooks.driver(settings) else { return }
+        let player = PocketMicPlayer(reduceBoom: settings.reduceBoom, output: hooks.output)
+        let new = Dictation(name: name, began: hooks.now(), isCut: hooks.isLate(), driver: driver, player: player)
+        player.onLevel = { [weak self, weak new] level in
+            guard let self, self.talking === new else { return }
+            self.levels = self.levels.dropFirst() + [level]
+        }
+        (talking, last) = (new, new)
+        (levels, startedAt, phase) = (Self.silence, new.began, .starting)
+        if kept?.state == .copied { kept = nil }
+        log.info("dictation start")
+        let before = work
+        work = Task { @MainActor in
+            await before?.value
+            await self.type(new, player, driver)
+        }
+    }
+
+    /// The Pocket's recording ended, or the connection broke off and it goes on without this Mac.
+    private func stopped(isComplete: Bool) {
+        guard extra == nil else {
+            if isComplete { extra = nil }
             return
         }
-        let viaHex = settings.app.viaHex
-        let shortcut = settings.shortcut
-        talking = true
-        live = false
-        buffered = []
-        (recording, isCut) = (name, ble.recorder.isLate)
-        (notice, isBlocked) = (nil, false)
-        phase = .starting
-        startedAt = Date()
-        targetApp = NSWorkspace.shared.frontmostApplication?.localizedName
-        let style = settings.style
-        let switching = settings.switchInput
-        log.info("dictation start")
-        startTask = Task { @MainActor in
-            if viaHex {
-                do { try await HexControl.startDictation() } catch {
-                    self.abandon(error.localizedDescription)
-                    return
-                }
-                self.hexActive = true
-            } else if let shortcut {
-                if switching {
-                    self.switchedInput = true
-                    InputSwitch.engage(mic)
-                    await sleep(ms: Self.settleMs)
-                }
-                self.activeHotkey = (shortcut, style)
-                Hotkey.begin(shortcut, style: style)
+        guard let talking, talking.ended == nil else { return }
+        let now = hooks.now()
+        // One that is cut was longer than this Mac knows.
+        let isThought = isComplete && !talking.isCut && hasThoughts && now.timeIntervalSince(talking.began) < Self.thoughtWithin
+        talking.end(at: now, isComplete: isComplete, isThought: isThought)
+        if last === talking, phase != .idle { phase = isThought ? .idle : .finishing }
+        guard isThought else {
+            Task { @MainActor in
+                await hooks.pause(400)   // sound still arrives after the second press
+                if self.talking === talking { self.talking = nil }
             }
-            await sleep(ms: Self.micOpenMs)
-            self.startPlayback(into: mic)
+            return
+        }
+        log.info("two presses within \(talking.seconds, privacy: .public) s")
+        self.talking = nil
+        Task { @MainActor in
+            // The Pocket names recordings by the second they begin in, so two mustn't begin in the same one.
+            await hooks.pause(1100 - Int(talking.seconds * 1000))
+            if self.talking == nil { onThought() }
         }
     }
 
-    /// The dictation app refused to start.
+    // MARK: Typing
+
+    /// One dictation from its first press until the dictation app has it, or until it is clear that it won't.
     @MainActor
-    private func abandon(_ reason: String) {
-        talking = false
-        live = false
-        buffered = []
-        phase = .idle
-        startedAt = nil
-        onlyRecords("\(reason) Your Pocket saves this as a recording.")
-    }
-
-    /// The Pocket goes on, but nothing is typed. The person looks at another app, so a notification says it.
-    private func onlyRecords(_ why: String, fix: String = "") {
-        notice = fix.isEmpty ? why : "\(why) \(fix)"
-        Notifications.shared.ask { [ble] in
-            guard ble.recorder.recording else { return }
-            Notifications.shared.show(Self.notification, title: "Recording, not typing", body: "\(why) Press the button again to stop.")
+    private func type(_ d: Dictation, _ player: PocketMicPlayer, _ driver: DictationDriver) async {
+        let awake = hooks.stayAwake()
+        typing = d
+        defer {
+            withExtendedLifetime(awake) {}
+            player.stop()
+            driver.release()
+            typing = nil
+            if last === d { (phase, startedAt, levels) = (.idle, nil, Self.silence) }
         }
-    }
-
-    private func startPlayback(into mic: AudioDeviceID) {
-        let decoder = MP3Decoder()
-        let player = PocketMicPlayer()
-        decoder.onPCM = { [weak self, weak player] buffer in
-            guard let self, let player else { return }
-            if !player.isRunning {
-                do {
-                    try player.start(device: mic, format: buffer.format, reduceBoom: self.settings.reduceBoom)
-                } catch {
-                    self.notice = error.localizedDescription
-                    return
-                }
-            }
-            player.schedule(buffer)
-            self.levels.removeFirst()
-            self.levels.append(min(1, PocketMicPlayer.rms(buffer) * 6))
+        do {
+            // For a thought no other app is to come to the front.
+            if let app = settings.dictatesInto, hooks.frontApp()?.bundleID != app.bundleID { await untilSure(d) }
+            // Two presses may be over before it is this one's turn.
+            if !d.isThought, await !reachTarget() { throw Unreachable(app: settings.dictatesInto?.name ?? "") }
+            if !d.isThought { try await driver.start() }
+        } catch {
+            d.close(isTyped: false)
+            return onlyRecord(d, error.localizedDescription)
         }
-        self.decoder = decoder
-        self.player = player
-        for chunk in buffered { decoder.feed(chunk) }
-        buffered = []
-        live = true
-        phase = .listening
-    }
+        let isHeard = await untilHeard(d)
+        if isHeard, !d.isThought {
+            player.play()
+            if d.ended == nil, last === d { phase = .listening }
+        }
+        await untilSilent(d)
+        if d.isThought {
+            _ = await driver.cancel()
+            return d.close(isTyped: false)
+        }
 
-    @MainActor
-    private func finish(isComplete: Bool) async {
-        guard talking, !finishing else { return }
-        finishing = true
-        phase = .finishing
-        await sleep(ms: Self.tailMs)
-        await startTask?.value
-        guard talking else { finishing = false; return }   // the start was abandoned
-        talking = false
-        live = false
-        await player?.drain(timeout: 5)
-        // A player that couldn't start has left its reason.
-        var failure = player?.isRunning == true ? nil : notice ?? (isCut ? Self.wasSending : "No sound arrived from your Pocket.")
-        if hexActive {
-            hexActive = false
-            do { try await HexControl.stopDictation() } catch { failure = error.localizedDescription }
+        var failure: Failure?
+        if !player.hasSound { failure = .init(why: d.isCut ? Self.wasSending : "No sound arrived from your Pocket.") }
+        else if !isHeard { failure = .init(title: "\(settings.app.called.startingSentence) didn’t hear your Pocket", why: unheardFix) }
+        else if await !player.finish() { failure = .init(why: player.problem?.localizedDescription ?? "The sound couldn’t go to Pocket Mic.") }
+
+        var isAway = false
+        if failure == nil { isAway = await !reachTarget() }
+        let front = hooks.frontApp()
+        if failure != nil || isAway, await driver.cancel() {
+            failure = failure ?? .init(why: Unreachable(app: settings.dictatesInto?.name ?? "").localizedDescription)
         } else {
-            releaseHotkey()
-        }
-        await sleep(ms: 300)
-        player?.stop()
-        player = nil
-        decoder = nil
-        releaseInput()
-        let began = startedAt ?? Date()
-        if failure == nil {
-            History.record(start: began, end: Date())
-            if isComplete, !isCut { onTyped(recording) }
-        }
-        log.info("dictation \(failure == nil ? "sent" : "failed", privacy: .public)\(isComplete ? "" : ", disconnected", privacy: .public)")
-        phase = .idle
-        startedAt = nil
-        levels = Array(repeating: 0, count: levels.count)
-        finishing = false
-        if let failure {
-            if isCut {
-                tell("Nothing was typed", "\(failure) \(Self.isKept)")
-            } else if Date().timeIntervalSince(began) > 5 {   // a shorter one may be a press by accident
-                tell("Nothing was typed", "\(failure) What you said is kept as a recording on your Pocket.")
+            // In an app the person didn't choose, nothing is sent.
+            d.target = isAway ? nil : front
+            do { try await driver.stop() } catch {
+                let title = error is StoppedEarly ? "\(settings.app.called.startingSentence) stopped early" : "Nothing was typed"
+                failure = failure ?? .init(title: title, why: error.localizedDescription)
             }
-        } else if !isComplete, !ble.released {
+        }
+        await hooks.pause(300)   // the app closes its microphone before the Mac's input goes back
+        log.info("dictation \(failure == nil ? "sent" : "failed", privacy: .public)\(d.isComplete ? "" : ", disconnected", privacy: .public)")
+        close(d, failure)
+        if failure == nil, isAway {
+            tell("Typed into \(front?.name ?? "another app")", Unreachable(app: settings.dictatesInto?.name ?? "").localizedDescription)
+        }
+    }
+
+    private struct Failure { var title = "Nothing was typed"; let why: String }
+
+    private struct Unreachable: LocalizedError {
+        let app: String
+        var errorDescription: String? { "\(app) couldn’t be brought to the front." }
+    }
+
+    /// All of its sound has arrived.
+    @MainActor
+    private func untilSilent(_ d: Dictation) async {
+        await d.untilEnded()
+        while talking === d { await hooks.pause(20) }
+    }
+
+    /// Gives a second press its chance: two are for a thought.
+    @MainActor
+    private func untilSure(_ d: Dictation) async {
+        var left = hasThoughts ? Self.thoughtWithin - hooks.now().timeIntervalSince(d.began) : 0
+        while left > 0, d.ended == nil {
+            await hooks.pause(50)
+            left -= 0.05
+        }
+    }
+
+    /// The text goes into whatever is in front, so the app the person chose for it has to be.
+    @MainActor
+    private func reachTarget() async -> Bool {
+        if let app = settings.dictatesInto, await !hooks.bringToFront(app) { return false }
+        targetApp = hooks.frontApp().flatMap { $0.isOpenPocket ? nil : $0.name }
+        return true
+    }
+
+    /// Waits until the dictation app listens: what is played before that is lost. When it doesn't, the person is told soon
+    /// and not when they are done talking.
+    @MainActor
+    private func untilHeard(_ d: Dictation) async -> Bool {
+        await hooks.pause(250)
+        var waited = 250
+        while !hooks.isInUse() {
+            if d.isThought || (d.ended != nil && waited >= 3000) { return false }
+            if d.ended == nil, waited == 3000 {
+                tell("\(settings.app.called.startingSentence) doesn’t hear your Pocket", "\(unheardFix) What you say is kept.")
+            }
+            await hooks.pause(50)
+            waited += 50
+        }
+        if waited > 3000 {
+            notice = nil
+            hooks.forgetNews()
+        }
+        await hooks.pause(100)
+        return true
+    }
+
+    private var unheardFix: String {
+        settings.app.viaHex ? "Update Hex, or quit it and open it again."
+            : "In \(settings.app.called)’s settings, set the microphone to \(settings.switchInput ? "System default" : "Pocket Mic")."
+    }
+
+    /// Tells what became of it.
+    private func close(_ d: Dictation, _ failure: Failure?) {
+        d.close(isTyped: failure == nil)
+        if let failure { return keep(d, failure, isNews: true) }
+        History.record(start: d.began, end: d.ended ?? hooks.now())
+        if d.isComplete, !d.isCut { onTyped(d.name) }
+        if !d.isComplete, !hooks.isReleased() {
             tell("Not typing any more", "The connection to your Pocket broke off. It keeps the rest as a recording. Press its button to stop.")
-        } else if isCut {
+        } else if d.isCut {
             tell("The first words are missing", "\(Self.wasSending) \(Self.isKept)")
         }
     }
 
+    // MARK: Sending
+
+    /// Whether this press sends the last dictation instead of beginning one.
+    private func sends(_ name: String) -> Bool {
+        guard settings.pressAgainSends, let last, let ended = last.ended, last.isComplete, !last.isThought, !last.isSent else { return false }
+        let gap = hooks.now().timeIntervalSince(ended)
+        // After a failure the person tries again.
+        guard gap < Self.sendsWithin, last.isTyped != false else { return false }
+        // Whoever is in another app by now wants to dictate there.
+        if let target = last.target, hooks.frontApp()?.bundleID != target.bundleID { return false }
+        log.info("pressed again after \(gap, privacy: .public) s")
+        last.isSent = true
+        stop(extra: name)
+        Task { @MainActor in
+            // Why nothing was typed has been told already.
+            if await last.untilClosed(), let driver = last.driver { await self.send(last, typedBy: driver) }
+        }
+        return true
+    }
+
+    @MainActor
+    private func send(_ d: Dictation, typedBy driver: DictationDriver) async {
+        guard await driver.untilTyped() else { return tell("Not sent", "\(settings.app.called.startingSentence) typed nothing.") }
+        await hooks.pause(250)   // the app in front takes the text in
+        guard hooks.isTrusted() else { return tell("Not sent", "Open Pocket isn’t allowed to press Return yet. Allow it on its Dictate page.") }
+        guard let target = d.target, hooks.frontApp()?.bundleID == target.bundleID else {
+            return tell("Not sent", "\((d.target ?? settings.dictatesInto)?.name ?? "The app") isn’t in front, so Open Pocket didn’t press Return.")
+        }
+        guard !target.isOpenPocket else { return tell("Not sent", "Open Pocket itself was in front. Click where the text should go first.") }
+        hooks.pressReturn()
+        hooks.tick()
+    }
+
+    /// The press for sending also began a recording, which nobody wants.
+    private func stop(extra name: String) {
+        extra = name
+        onTyped(name)
+        Task { @MainActor in
+            for _ in 0..<3 where self.extra == name {
+                self.hooks.stopRecording()
+                await self.hooks.pause(800)
+            }
+            guard self.extra == name else { return }
+            self.extra = nil
+            self.tell("Check your Pocket", "It may still be recording. If it is, press its button to stop it.")
+        }
+    }
+
+    // MARK: What wasn't typed
+
+    /// The Pocket goes on, but nothing is typed. The person looks at another app, so a notification says it.
+    private func onlyRecord(_ d: Dictation, _ why: String, fix: String = "") {
+        Task { @MainActor in
+            await self.untilSure(d)
+            if d.isThought { return }
+            let isOver = d.ended != nil
+            if !isOver {
+                let now = "\(why) Your Pocket saves this as a recording."
+                (self.notice, self.isBlocked) = (fix.isEmpty ? now : "\(now) \(fix)", !fix.isEmpty)
+                self.hooks.tell("Recording, not typing", "\(now) Press the button again to stop.", false)
+                await self.untilSilent(d)
+                self.hooks.forgetNews()
+            }
+            self.keep(d, .init(why: why), isNews: isOver)
+        }
+    }
+
+    /// Its sound stays in memory, so that Hex can still make text of it. `isNews`: the person doesn't know yet.
+    private func keep(_ d: Dictation, _ failure: Failure, isNews: Bool) {
+        guard d.seconds > Self.accident || d.isSent || d.isCut else {
+            // The button may have been pressed by accident, so only the Dictate page says why.
+            if isNews, talking?.ended != nil || talking == nil { notice = "\(failure.title). \(failure.why)" }
+            return
+        }
+        guard !d.sound.isEmpty, hooks.hasHex() else {
+            if isNews { tell(failure.title, "\(failure.why) What you said is kept as a recording on your Pocket.") }
+            return
+        }
+        kept = KeptDictation(began: d.began, seconds: d.seconds, sound: d.sound, title: failure.title, why: failure.why)
+        notice = nil
+        hooks.tell(failure.title, "\(failure.why) What you said is kept.", true)
+    }
+
+    /// Has Hex write down what wasn't typed, and puts it on the clipboard.
+    func copyKept() {
+        guard let item = kept, item.state != .writing else { return }
+        kept?.state = .writing
+        Task { @MainActor in
+            let file = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-\(UUID().uuidString).mp3")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let state: KeptDictation.State
+            do {
+                try item.sound.write(to: file)
+                let text = try await self.hooks.write(file)
+                guard self.kept?.began == item.began else { return }
+                if !text.isEmpty { self.hooks.copy(text) }
+                state = text.isEmpty ? .failed("Hex found no words in it.") : .copied
+            } catch { state = .failed(error.localizedDescription) }
+            guard self.kept?.began == item.began else { return }
+            self.kept?.state = state
+            // Its card says so too.
+            if self.hooks.frontApp()?.isOpenPocket == true { return self.hooks.forgetNews() }
+            if case .failed(let why) = state { self.hooks.tell("No text", why, false) } else { self.hooks.tell("Copied", "Paste it with ⌘V.", false) }
+        }
+    }
+
+    func forgetKept() {
+        kept = nil
+        hooks.forgetNews()
+    }
+
     private func tell(_ title: String, _ body: String) {
         notice = body
-        Notifications.shared.ask { Notifications.shared.show(Self.notification, title: title, body: body) }
+        hooks.tell(title, body, false)
     }
 
-    /// Moves the Mac's input back if this dictation switched it.
-    func releaseInput() {
-        guard switchedInput else { return }
-        switchedInput = false
-        InputSwitch.release(choice: settings.returnInputUID)
+    /// Sample state for `--snapshot` renders.
+    func applyPreview(listening: Bool, notice: String? = nil, kept: KeptDictation? = nil, hexState: HexControl.State = .notRunning) {
+        phase = listening ? .listening : .idle
+        startedAt = listening ? Date().addingTimeInterval(-6) : nil
+        targetApp = listening ? settings.dictatesInto?.name ?? "Terminal" : nil
+        self.hexState = hexState
+        levels = listening ? levels.indices.map { i in i < 30 ? Float(abs(sin(Double(i) * 1.7))) * 0.9 + 0.1 : 0.05 } : levels
+        (self.notice, self.kept) = (notice, kept)
     }
+}
 
-    func releaseHotkey() {
-        guard let activeHotkey else { return }
-        self.activeHotkey = nil
-        Hotkey.end(activeHotkey.shortcut, style: activeHotkey.style)
-    }
+/// What was said in a dictation that wasn't typed. It's gone when Open Pocket quits; the recording is on the Pocket too.
+struct KeptDictation: Equatable {
+    enum State: Equatable { case waiting, writing, copied, failed(String) }
 
-    /// Debug: play an MP3 file through the same path in live-sized chunks, with no hotkey.
-    func loopbackTest(file: URL) async -> String {
-        guard let mic = AudioDevices.pocketMic else { return "Pocket Mic not installed" }
-        guard let data = try? Data(contentsOf: file) else { return "cannot read \(file.path)" }
-        talking = true
-        startPlayback(into: mic)
-        let t0 = Date()
-        var i = 0
-        while i < data.count {
-            handle(audio: data.subdata(in: i..<min(i + 134, data.count)))
-            i += 134
-            await sleep(ms: 33)
-        }
-        let fed = Date().timeIntervalSince(t0)
-        await player?.drain(timeout: 5)
-        let done = Date().timeIntervalSince(t0)
-        player?.stop()
-        talking = false
-        live = false
-        phase = .idle
-        return String(format: "fed %.2fs, played out at %.2fs", fed, done)
-    }
+    let began: Date
+    let seconds: TimeInterval
+    /// MP3
+    let sound: Data
+    /// What went wrong, in short.
+    let title: String
+    /// More about it, or what helps.
+    let why: String
+    var state = State.waiting
 }

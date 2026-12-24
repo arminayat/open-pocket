@@ -34,7 +34,13 @@ Two tabs, **Recordings** and **Settings**, each a native stack. The app opens Se
 
 **Setup** (`OnboardingView`, `OnboardingSteps`, `KeySetup`): Welcome, then **Account** and **Connect**. Now recordings have what they need, and the person chooses: **I only want my recordings** closes setup, **Set up dictation** goes on with Pocket Mic, Dictation app and Accessibility (optional with Hex), then Done. It opens on first launch and closes itself on a Mac that is already set up. Segments jump to a step; **Set up later** closes it. Account offers **Sign in to Pocket**, and under **Other ways to add the key** pairing a reset Pocket and pasting or typing a key, which is tried before it replaces a working one.
 
-**Dictate:** recorder card, dictation app, what to do now, recent dictations (read from OpenWhispr or Hex). A notice says why the button makes recordings for now, with the button that solves it. Who only wants recordings sees the offer to set dictation up.
+**Dictate** (`DictateView`, `DictateCards`)
+- Recorder card, dictation app with **Types into** (the app in front, or one app that always gets the text), what to do now, **Your Pocket's button**, recent dictations (read from OpenWhispr or Hex).
+- **Your Pocket's button** shows each way to press it: **Dictate**, **Send it, too** (one more press within two seconds of the end hits Return), **Save a thought** (two presses within a second, Hex only) and **Add thoughts to Reminders**.
+- On top, when needed: what was said and not typed, with **Copy the text** (Hex writes it down, then ⌘V); why the button makes recordings for now, with the button that solves it; **Connect Hex directly** for someone who dictates with a hotkey and has Hex.
+- While dictating: time, level, where the text goes, **Finish now**.
+- Who only wants recordings sees the offer to set dictation up.
+- A notification tells what the person can't see, because they look at another app: nothing was typed (with **Copy the text**), it's only a recording, the first words are missing, it wasn't sent, the thought is saved.
 
 **Recordings** (`RecordingsView`, `RecordingList`, `RecordingDetailView`)
 - Left: search, the recorder card (**Get them** or **Not now** the first time, **Record**, **Stop**, **Connect**, **Set up**), the switch **Transcribe with Hex**, the list by day, **Short and empty**.
@@ -45,7 +51,7 @@ Two tabs, **Recordings** and **Settings**, each a native stack. The app opens Se
 
 **Settings:** Recorder, Microphone and Dictation (or the offer to set it up), Gestures, Recordings, Export, Claude and ChatGPT, General, **Run setup again**.
 
-**Menu-bar icon:** a click opens the window. The right-click menu has the status, start or stop recording, waiting recordings, copy last dictation, recent recordings, gestures, pause dictation where it is used, release or connect, settings and quit.
+**Menu-bar icon:** a click opens the window. The right-click menu has the status, start or stop recording, waiting recordings, copy what wasn't typed, copy last dictation, recent recordings, gestures, pause dictation and "Types into" where dictation is used, release or connect, settings and quit.
 
 **Links:** `openpocket://recordings/<id>` from exported notes, Reminders and assistants opens the recording.
 

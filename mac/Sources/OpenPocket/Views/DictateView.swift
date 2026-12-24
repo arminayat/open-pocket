@@ -9,20 +9,12 @@ struct DictateView: View {
 
     var body: some View {
         Page {
-            PageHeader(
-                title: listening ? "Listening" : "Dictate",
-                subtitle: listening
-                    ? "\(appName.startingSentence) is recording from Pocket Mic. Your usual mic comes back when you finish."
-                    : !model.usesDictation ? "Your Pocket as this Mac’s microphone."
-                    : "Press your Pocket’s button, talk, press again. \(appName.startingSentence) types it where your cursor is.")
+            PageHeader(title: title, subtitle: subtitle)
 
+            if !listening, let kept = model.dictation.kept { KeptCard(item: kept) }
             if model.usesDictation, !model.settings.paused, !listening, let (what, _) = model.dictation.blocker() {
                 Notice(text: "\(what), so your Pocket’s button makes recordings for now.") {
-                    if model.settings.app.viaHex, model.dictation.hexState == .notRunning {
-                        Button("Open Hex") { HexApp.open() }.buttonStyle(SecondaryButtonStyle(compact: true))
-                    } else {
-                        Button("Finish setup") { model.setUpDictation() }.buttonStyle(SecondaryButtonStyle(compact: true))
-                    }
+                    Button("Finish setup") { model.setUpDictation() }.buttonStyle(SecondaryButtonStyle(compact: true))
                 }
             } else if let notice = model.dictation.notice { Notice(text: notice) }
 
@@ -41,13 +33,35 @@ struct DictateView: View {
                     appCard.frame(minWidth: 280, maxHeight: .infinity, alignment: .top)
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                if !model.settings.app.viaHex, !model.settings.hexHintDismissed, HexApp.url != nil { HexHint() }
                 pressPanel
+                if !model.settings.paused { ButtonGuide(reminders: model.recordings.reminders) }
                 recentSection
             }
         }
         .onAppear(perform: reload)
         .onChange(of: model.dictation.phase) { _, phase in
             if phase == .idle { DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: reload) }
+        }
+    }
+
+    private var title: String {
+        switch model.dictation.phase {
+        case .idle: return "Dictate"
+        case .starting, .listening: return "Listening"
+        case .finishing: return "Almost there"
+        }
+    }
+
+    private var subtitle: String {
+        switch model.dictation.phase {
+        case .starting: return "Getting \(appName) to listen. Keep talking, nothing gets lost."
+        case .listening:
+            return "\(appName.startingSentence) hears your Pocket.\(model.settings.switchInput && !model.settings.app.viaHex ? " Your usual mic comes back when you finish." : "")"
+        case .finishing: return "\(appName.startingSentence) gets the last of your words, then it types."
+        case .idle where !model.usesDictation || model.settings.paused: return "Your Pocket as this Mac’s microphone."
+        case .idle:
+            return "Press your Pocket’s button, talk, press again. \(appName.startingSentence) types it \(model.settings.dictatesInto.map { "into \($0.name)" } ?? "where your cursor is")."
         }
     }
 
@@ -90,15 +104,19 @@ struct DictateView: View {
     private var appCard: some View {
         Card(padding: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("DICTATION APP").font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(Palette.muted)
+                HStack {
+                    Text("DICTATION APP").font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(Palette.muted)
+                    Spacer()
+                    Button("Change") { model.pane = .settings }
+                        .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
+                }
                 Text(model.settings.app.name).font(Typeface.serif(28)).foregroundStyle(Palette.ink)
-                Text(model.settings.app.viaHex ? "Open Pocket asks it directly, no hotkey"
-                                                : "\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())")
-                    .font(.system(size: 13)).foregroundStyle(Palette.body)
-                Text(micLine).font(.system(size: 13)).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
+                Text(appLine).font(.system(size: 13)).foregroundStyle(Palette.body).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Change") { model.pane = .settings }
-                    .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.link)
+                HStack(spacing: 10) {
+                    Text("Types into").font(.system(size: 13)).foregroundStyle(Palette.body)
+                    MacAppMenu(app: Binding(get: { model.settings.dictatesInto }, set: { model.settings.dictatesInto = $0 }), none: "The app in front")
+                }
             }
             .frame(maxHeight: .infinity, alignment: .top)
         }
@@ -114,7 +132,7 @@ struct DictateView: View {
         } else {
             panel(title: "Press the side button to start",
                   text: "Hold the Pocket a few centimetres from your mouth and start talking right after the press.") {
-                Text("To record a meeting or a thought instead, click Record under [Recordings](openpocket://recordings).")
+                Text("To record a meeting instead, click Record under [Recordings](openpocket://recordings).")
                     .font(.system(size: 13)).foregroundStyle(Palette.muted).tint(Palette.link).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
                     .environment(\.openURL, OpenURLAction { _ in model.pane = .recordings; return .handled })
@@ -189,10 +207,7 @@ struct DictateView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.dictation.phase == .finishing ? "Sending to \(appName)…" : "Press the side button again to finish")
                         .font(Typeface.serif(26)).foregroundStyle(Palette.ink)
-                    if let target = model.dictation.targetApp {
-                        (Text("Text goes into ") + Text(target).fontWeight(.semibold) + Text(", the app in front."))
-                            .font(.system(size: 14)).foregroundStyle(Palette.body)
-                    }
+                    destination.font(.system(size: 14)).foregroundStyle(Palette.body)
                 }
                 Spacer()
                 Button("Finish now") { model.dictation.finishNow() }
@@ -205,13 +220,20 @@ struct DictateView: View {
         .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.listeningBorder))
     }
 
+    private var destination: Text {
+        guard let target = model.dictation.targetApp else { return Text("Click where the text should go.") }
+        return Text("Text goes into ") + Text(target).fontWeight(.semibold) + Text(model.settings.dictatesInto == nil ? ", the app in front." : ".")
+    }
+
     private var liveCards: some View {
         HStack(spacing: 12) {
             statusCard("Pocket", "Streaming", "Voice mic\(model.ble.battery.map { " · \($0)%" } ?? "")", accent: true)
-            statusCard("Mac input", AudioDevices.pocketMicName,
+            statusCard("Microphone", AudioDevices.pocketMicName,
                        model.settings.switchInput && !model.settings.app.viaHex ? "Back to \(InputSwitch.returnName(choice: model.settings.returnInputUID)) after"
                                                   : "\(appName.startingSentence) listens to it", accent: false)
-            statusCard("Dictation app", model.settings.app.name, model.settings.app.viaHex ? "Listening" : "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
+            statusCard("Dictation app", model.settings.app.name,
+                       model.dictation.phase == .starting ? "Not listening yet"
+                       : model.settings.app.viaHex ? "Listening" : "Started with \(model.settings.shortcut?.display ?? "its hotkey")", accent: true)
         }
     }
 
@@ -229,10 +251,15 @@ struct DictateView: View {
 
     // MARK: Helpers
 
-    private var micLine: String {
-        if model.settings.app.viaHex { return "It listens to your Pocket for these dictations. Its own microphone stays as it is." }
-        guard model.settings.switchInput else { return "Mic: set \(appName) to Pocket Mic" }
-        return "Mic: Pocket Mic while you talk, then \(InputSwitch.returnName(choice: model.settings.returnInputUID))"
+    /// How it is told to listen, and to which microphone.
+    private var appLine: String {
+        if model.settings.app.viaHex {
+            return model.dictation.hexState == .notRunning ? "Closed right now. Your next press opens it."
+                : "Open Pocket tells it when to listen. Its own shortcut and microphone stay as they are."
+        }
+        let hotkey = "\(model.settings.shortcut?.display ?? "No hotkey") · \(model.settings.style.label.lowercased())"
+        guard model.settings.switchInput else { return "\(hotkey)\nMic: set \(appName) to Pocket Mic" }
+        return "\(hotkey)\nMic: Pocket Mic while you talk, then \(InputSwitch.returnName(choice: model.settings.returnInputUID))"
     }
 
     private var shortName: String {
@@ -243,8 +270,10 @@ struct DictateView: View {
         [model.ble.battery.map { "\($0)%" }, model.ble.firmware.map { "firmware \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// Stands still once the person is done.
     private func elapsed(at date: Date) -> String {
-        let s = max(0, Int(date.timeIntervalSince(model.dictation.startedAt ?? date)))
+        let end = model.dictation.phase == .finishing ? model.dictation.endedAt ?? date : date
+        let s = max(0, Int(end.timeIntervalSince(model.dictation.startedAt ?? end)))
         return String(format: "%d:%02d", s / 60, s % 60)
     }
 }

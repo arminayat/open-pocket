@@ -15,14 +15,18 @@ final class GestureFeedback {
         case .failed: ran = false
         default: return
         }
-        if sound, let tone = NSSound(named: ran ? "Tink" : "Basso")?.copy() as? NSSound {
-            tone.volume = 0.5
-            tone.play()
-        }
+        if sound { Self.play(ran ? "Tink" : "Basso") }
         guard banner else { return }
         let title = ran ? event.outcome.text : "Didn’t run: \(event.outcome.text)"
         let detail = [event.kind.label, event.app].compactMap { $0 }.joined(separator: " in ")
         present(GestureBanner(glyph: event.kind.glyph, title: title, detail: detail, ran: ran))
+    }
+
+    /// One of the Mac's own sounds, quietly.
+    static func play(_ name: String) {
+        guard let tone = NSSound(named: name)?.copy() as? NSSound else { return }
+        tone.volume = 0.5
+        tone.play()
     }
 
     private func present(_ banner: GestureBanner) {

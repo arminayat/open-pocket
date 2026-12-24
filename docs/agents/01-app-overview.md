@@ -7,6 +7,11 @@ People see "Open Pocket". The repository, code identifiers, bundle IDs and the c
 ## Decisions by the maintainer
 
 - **Transcription is connected, not built.** No speech recognition of our own, no floating dictation pill, no built-in dictation. Text comes from Hex on the Mac, from Shortcuts or any other app (share, paste, file), or from a cloud provider with the person's own key.
+- **Where our part of dictation ends** (24 December 2026). Look at what Hex and the other dictation apps do before adding anything to it.
+  - *Ours:* the Pocket, its button, the connection, the sound until the dictation app has it, what happens when it doesn't get there, and recordings.
+  - *Theirs, so never built here:* everything about the words, which is recognition, names and word lists, clean-up, live text, spoken commands such as "cancel" or "send", pasting and pasting again, a history of dictations and settings per app. Also noise removal, and their own tones for start, stop and errors.
+  - Left out for this reason: sending the sound straight into Hex without Pocket Mic (its `/streams` API). It works, but Open Pocket would then have to paste, keep a history and do without Hex's clean-up.
+  - Close to the line, and why they stay: **Send it, too** (Hex's own automatic Return, its lab "YOLO mode", never applies to a dictation that its API started, and the Pocket's all are), **Types into** (Hex's lab "Return to app" only goes back to where the dictation began), and **Recent dictations**, which only shows the dictation app's history.
 - **Best-in-class UX on every feature:** understandable without explanation, one click where possible, a clear message when something can't work.
 - **Offered but not approved** (December 2026), so not built: importing audio that isn't from the Pocket, and recording Mac meetings with headphones.
 - No app backend, analytics, subscription or account of its own. No firmware changes and no factory activation.
@@ -31,7 +36,9 @@ People see "Open Pocket". The repository, code identifiers, bundle IDs and the c
 
 - **Transcribe with Hex:** every recording without a transcript goes through the running Hex app, offline.
 - **Claude, ChatGPT and other assistants** can read the library through a local, read-only MCP server that is off by default.
-- **Dictate** with the side button into the person's dictation app through the Pocket Mic driver, **gestures** (taps and swipes on the case) that run actions, hand-off to the iPhone, battery warnings, and the menu-bar menu.
+- **Dictate** with the side button into the person's dictation app through the Pocket Mic driver. What that app didn't get is kept, and Hex can still make text of it.
+- **More with the button**, each off until switched on: one more press sends what was typed (Return), and two quick presses save a thought, which is a recording that comes with its words (needs Hex). One chosen app can always get the text.
+- **Gestures** (taps and swipes on the case) that run actions, hand-off to the iPhone, battery warnings, and the menu-bar menu.
 - **Setup without an iPhone**, in two parts: signing in and connecting is all that recordings need; Pocket Mic, the dictation app and Accessibility are for people who want to dictate. **Pair a reset Pocket** gives a hardware-reset recorder a new random key; the official app then can't connect until it is paired there again.
 
 Two variants: the sandboxed TestFlight build shares the library through iCloud Drive. The Developer ID and local builds keep a library of their own on that Mac.
@@ -44,6 +51,7 @@ The recorder answers one key. It is derived from the Pocket account (sign-in in 
 
 - **iPhone with a recorder** (22 October 2026, firmware 1.8): sign-in, the derived key, device information, listing recordings.
 - **Mac with a recorder** (19 November and 18 December 2026): dictation through OpenWhispr and through Hex, gestures, calibration, and Accessibility in a TestFlight build.
+- **Sound into Pocket Mic** (24 December 2026): a computer voice arrived in full, from the local build and from a sandboxed copy. No recorder and no dictation app took part.
 - **Without a recorder** (24 December 2026): everything else, with simulated recorders, sample libraries, an iPhone simulator, a test window of the Mac app, and real clients of Claude Code and Codex.
 
-**Never tried with a real recorder:** the iPhone's new setup, arriving in the background, the controls, starting and stopping from the app, deleting on the recorder, sharing between iPhone and Mac, downloading on the Mac. See [what to verify on hardware](../development.md#what-to-verify-on-hardware) and [Mac: not yet verified](../mac-release.md#not-yet-verified). A connection that dropped after 30 to 40 seconds (9 December) may or may not be cured by opening it like the vendor's app does.
+**Never tried with a real recorder:** the iPhone's new setup, arriving in the background, the controls, starting and stopping from the app, deleting on the recorder, sharing between iPhone and Mac, downloading on the Mac, dictation with the new player, and everything that takes two quick presses. See [what to verify on hardware](../development.md#what-to-verify-on-hardware) and [Mac: not yet verified](../mac-release.md#not-yet-verified). A connection that dropped after 30 to 40 seconds (9 December) may or may not be cured by opening it like the vendor's app does.

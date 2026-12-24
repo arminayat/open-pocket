@@ -26,6 +26,11 @@ enum StatusMenu {
             menu.addItem(item("Get \(count(downloads.waiting.count, "recording", "recordings"))", symbol: "arrow.down.circle") { downloads.fetchNow() })
         }
 
+        switch model.dictation.kept?.state {
+        case .waiting, .failed: menu.addItem(item("Copy what wasn’t typed", symbol: "exclamationmark.bubble") { model.dictation.copyKept() })
+        case .writing: menu.addItem(label("Hex is writing down what wasn’t typed…"))
+        case .copied, nil: break
+        }
         if let text = lastDictation(model) {
             menu.addItem(item("Copy last dictation", symbol: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
@@ -36,7 +41,10 @@ enum StatusMenu {
 
         menu.addItem(.separator())
         menu.addItem(item("Gestures", on: model.gestures.isActive) { model.gestures.setEnabled(!model.gestures.isActive) })
-        if model.usesDictation { menu.addItem(item("Pause dictation", on: model.settings.paused) { model.settings.paused.toggle() }) }
+        if model.usesDictation {
+            menu.addItem(item("Pause dictation", on: model.settings.paused) { model.settings.paused.toggle() })
+            menu.addItem(targetItem(model))
+        }
         if model.ble.released {
             menu.addItem(item("Connect to Pocket", symbol: "dot.radiowaves.left.and.right") { model.ble.resume() })
         } else if model.key != nil {
@@ -60,6 +68,25 @@ enum StatusMenu {
         let source = model.settings.app.history
         guard source != .none else { return nil }
         return History.recent(limit: 1, source: source).first?.text
+    }
+
+    /// Where the text goes, to change on the way.
+    private static func targetItem(_ model: AppModel) -> NSMenuItem {
+        let chosen = model.settings.dictatesInto
+        let parent = NSMenuItem(title: "Types into \(chosen?.name ?? "the app in front")", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.addItem(item("The app in front", on: chosen == nil) { model.settings.dictatesInto = nil })
+        submenu.addItem(.separator())
+        let running = MacApp.running
+        // The chosen one may be closed; a press opens it.
+        let closed = [chosen].compactMap { $0 }.filter { app in !running.contains { $0.bundleID == app.bundleID } }
+        for app in closed + running {
+            let choice = item(app.name, on: app.bundleID == chosen?.bundleID) { model.settings.dictatesInto = app }
+            choice.image = AppIcon.menuImage(app.bundleID)
+            submenu.addItem(choice)
+        }
+        parent.submenu = submenu
+        return parent
     }
 
     private static func recordingsItem(_ model: AppModel, show: @escaping () -> Void) -> NSMenuItem? {

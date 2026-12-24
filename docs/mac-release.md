@@ -72,6 +72,19 @@ The iPhone app has its own script and notes ([testflight.md](testflight.md)).
    review notes are the same as the iPhone's. `ITSAppUsesNonExemptEncryption` is false, so there is
    no export compliance question.
 
+### What to test, build with the new dictation
+
+For the internal group. The text for external testers is below; add the dictation lines to it.
+
+> Dictation from the ground up. Hex sometimes heard only silence because macOS had stopped our sound. That is fixed, and new things came with it.
+> - Dictate as before, a few times, also right after your Mac woke up. Every press should end in text. Talk right away, even when Hex is closed.
+> - On the Dictate page: Connect Hex directly. Then no hotkey is pressed and your Mac's microphone stays as it is.
+> - Your Pocket's button, Send it, too: press once more right after the end, and Return follows. Does your Pocket take two quick presses?
+> - Save a thought: press twice quickly, talk after the tick, press. It should appear under Recordings with its text.
+> - Types into: choose one app, bring another one to the front, and dictate.
+> - If something isn't typed, a notification says why. Try Copy the text there.
+> Don't press three times in a row and hold: that resets a Pocket.
+
 ### What to test, first build with the shared library
 
 > Mac beta. You need an activated Pocket recorder. Open Pocket on iPhone is optional. If you have it, update it first: the older version can bring deleted recordings back.
@@ -133,11 +146,18 @@ with `sudo killall coreaudiod` within about 2 seconds, without a restart. On one
 an alias instead of the driver in the HAL folder;
 [copying the bundle](../mac/README.md#repair-pocket-mic) fixed it.
 
+**Every build up to 202612241022 can type nothing at all:** the log of 202612181221 shows macOS stopping the
+player an instant after it started (24 December), because the Mac's speakers run at another rate than Pocket
+Mic. The new player was tried on that Mac with a computer voice, from the local build and from a sandboxed
+copy with the hardened runtime: everything arrived. No Pocket and no dictation app took part.
+
 ## Not yet verified
 
 - **With a real Pocket:** whether the connection now stays open for longer than the 30 to 40 seconds
   seen on 2026-12-09, downloading on the Mac, starting and stopping from the app, deleting on the
-  recorder, pairing a reset Pocket, release on lock and reconnect on unlock, and battery warnings.
+  recorder, pairing a reset Pocket, release on lock and reconnect on unlock, and battery warnings. Also
+  dictation with the new player, sending with one more press, thoughts, and what happens when something
+  isn't typed ([what to try](development.md#what-to-verify-on-hardware)).
 - **In a TestFlight install:** Sign in to Pocket, posting media keys and an app's hotkey (Hex needs
   none), the shared library in the real iCloud container with an iPhone on the other side, exported
   notes and Reminders with the real macOS prompts, and adding Open Pocket to the installed Claude and

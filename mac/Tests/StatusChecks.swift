@@ -82,6 +82,18 @@ enum StatusChecks {
         pocket.hold("MCU&STA&20261223201500", now: now)
         check(pocket.handle("MCU&STA&20261223201504", now: now + 4) == nil && pocket.recording && !pocket.isLate)
 
+        // The link breaks after `STA` went out. Whether the Pocket began isn't known, so nothing is sent again, but a press counts,
+        // also after one that ended what had begun.
+        pocket = RecorderState()
+        _ = pocket.want(.recording, now: now)
+        pocket.handle("MCU&STE&0", now: now)
+        pocket.handle("DISCONNECTED", now: now + 1)
+        check(pocket.hasFailed && !pocket.needsAnswer && pocket.deadline == now + 61)
+        check(pocket.handle("MCU&STE&0", now: now + 6) == nil && pocket.handle("DISCONNECTED", now: now + 7) == nil && pocket.hasFailed)
+        pocket.handle("MCU&STO", now: now + 12)
+        pocket.handle("MCU&STA&20261223201500", now: now + 14)
+        check(pocket.purpose == .recording && !pocket.hasFailed)
+
         // The Pocket was away for long.
         pocket = RecorderState()
         _ = pocket.want(.recording, now: now)
@@ -123,6 +135,10 @@ enum StatusChecks {
         _ = pocket.want(.gestures, now: now)
         pocket.expire(now: now + 30)
         check(pocket == RecorderState(), "only the person is told")
+        _ = pocket.want(.gestures, now: now)
+        pocket.handle("MCU&STE&0", now: now)
+        pocket.handle("DISCONNECTED", now: now + 1)
+        check(pocket == RecorderState(), "they ask again themselves")
     }
 
     /// “Still recording?”

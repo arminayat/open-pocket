@@ -31,7 +31,7 @@ enum DownloadChecks {
             do { return try await session!.download(file, to: url, progress: progress) } catch { session?.closed(); connect(); throw error }
         }
         hooks.save = { file, manifest in
-            check(try Data(contentsOf: file) == pocket.audio[manifest.id] && manifest.durationSeconds == 60 || manifest.durationSeconds == 30, "complete, with the length the Pocket gave")
+            check(try Data(contentsOf: file) == pocket.audio[manifest.id] && [2, 30, 60].contains(manifest.durationSeconds), "complete, with the length the Pocket gave")
             saved.append(manifest.id)
             // The library is read again some time later.
             Task {
@@ -138,6 +138,18 @@ enum DownloadChecks {
         downloads.stopped()
         downloads.look(after: 0)
         await until("also one that ended while the Pocket was being listed") { downloads.waiting.first == meanwhile }
+
+        // A thought is asked for, however short it is.
+        let thought = RecorderFile(date: "2026-12-24", stamp: "20261224080000", seconds: 2)
+        pocket.files.append(thought)
+        pocket.audio[thought.id] = sound
+        library.wanted = [thought.id]
+        isOn = false
+        let before = saved.count
+        downloads.stopped()
+        downloads.look(after: 0)
+        await until("it comes, and nothing else") { saved.last == thought.id && downloads.receiving == nil }
+        check(saved.count == before + 1 && downloads.waiting.contains(newest))
 
         isFree = false
         pocket.commands = []

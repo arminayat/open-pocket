@@ -6,7 +6,7 @@ import Foundation
 enum SoundChecks {
     /// A silent frame of the Pocket: 144 bytes for 36 ms. Its unused part holds the header of another format, whose frames
     /// would be as long as twelve of these, so Apple's parser sees it confirmed.
-    private static let frame = Data([0xff, 0xf3, 0x48, 0xc0]) + Data(count: 16) + Data([0xff, 0xfd, 0xe8, 0x00]) + Data(count: 120)
+    static let frame = Data([0xff, 0xf3, 0x48, 0xc0]) + Data(count: 16) + Data([0xff, 0xfd, 0xe8, 0x00]) + Data(count: 120)
 
     static func run() throws {
         let sound = (0..<200).reduce(into: Data()) { data, _ in data += frame }

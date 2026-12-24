@@ -34,11 +34,7 @@ struct LibraryRecording: Identifiable, Equatable {
     /// Without a title, the first words tell recordings apart better than a time does.
     var title: String { givenTitle ?? spoken.map { "“\($0.opening(60))”" } ?? manifest.time }
 
-    /// `16s`, `1m 8s` or `2h 5m`, like the iPhone.
-    var duration: String {
-        let s = Int(manifest.durationSeconds.rounded())
-        return s < 60 ? "\(s)s" : s < 3600 ? "\(s / 60)m \(s % 60)s" : "\(s / 3600)h \(s / 60 % 60)m"
-    }
+    var duration: String { manifest.durationSeconds.inWords }
 
     /// The day it started, in this Mac's time zone.
     var day: Date { Calendar.current.startOfDay(for: manifest.startedAt) }

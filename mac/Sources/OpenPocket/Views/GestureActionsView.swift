@@ -75,7 +75,7 @@ struct GestureActionsView: View {
     }
 
     /// Any app first, then each app by name; rules keep their order within a group.
-    private var groups: [(key: String, app: GestureApp?, rules: [GestureRule])] {
+    private var groups: [(key: String, app: MacApp?, rules: [GestureRule])] {
         var keys: [String] = []
         var byKey: [String: [GestureRule]] = [:]
         for rule in rules {
@@ -88,10 +88,10 @@ struct GestureActionsView: View {
             a.isEmpty != b.isEmpty ? a.isEmpty
                 : (names[a] ?? a).localizedCaseInsensitiveCompare(names[b] ?? b) == .orderedAscending
         }
-        .map { key in (key, key.isEmpty ? nil : GestureApp(bundleID: key, name: names[key] ?? key), byKey[key] ?? []) }
+        .map { key in (key, key.isEmpty ? nil : MacApp(bundleID: key, name: names[key] ?? key), byKey[key] ?? []) }
     }
 
-    private func groupHeader(_ app: GestureApp?) -> some View {
+    private func groupHeader(_ app: MacApp?) -> some View {
         HStack(spacing: 8) {
             AppIcon(bundleID: app?.bundleID, size: 16)
             Text(app?.name ?? "Any app").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
@@ -134,7 +134,7 @@ struct GestureActionsView: View {
                 .font(Typeface.serif(28)).foregroundStyle(Palette.ink)
 
             field("In which app") {
-                GestureAppMenu(app: r.app)
+                MacAppMenu(app: r.app)
                 note(rule.app.map { "Only while \($0.name) is in front. Its actions replace ones for any app for this gesture." }
                      ?? "Whichever app is in front.")
             }

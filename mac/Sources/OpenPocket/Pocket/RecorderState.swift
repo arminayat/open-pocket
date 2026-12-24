@@ -99,7 +99,7 @@ struct RecorderState: Equatable {
         } else if event.hasPrefix("MCU&STO") {
             self = RecorderState()
             switch before.waiting {
-            case .asked: (waiting, deadline) = (before.waiting, before.deadline)
+            case .asked, .failed: (waiting, deadline) = (before.waiting, before.deadline)
             case .sent(let purpose, again: false):
                 // It was recording after all, and `STA` stopped that. The person wants a recording, so it starts again.
                 wait(for: .sent(purpose, again: true), 8, now)
@@ -110,7 +110,12 @@ struct RecorderState: Equatable {
             }
         } else if event == "DISCONNECTED" {
             self = RecorderState()
-            if before.needsAnswer { (waiting, deadline) = (before.waiting, before.deadline) }
+            switch before.waiting {
+            case .asked, .pressed, .failed: (waiting, deadline) = (before.waiting, before.deadline)
+            // Whether `STA` still got there isn't known, so nothing begins by itself any more.
+            case .sent(.recording, _): wait(for: .failed, 60, now)
+            default: break
+            }
         } else if event.hasPrefix("MCU&STE&") {
             recording = !event.hasSuffix("&0")
             if !recording { (since, purpose) = (nil, nil) }

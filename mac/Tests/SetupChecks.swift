@@ -35,19 +35,19 @@ enum SetupChecks {
 
         forget()
         settings = SettingsStore()
-        let dictation = DictationController(settings: settings, ble: PocketBLE())
-        dictation.isTrusted = { false }
+        let dictation = DictationController(settings: settings, hooks: .init())
+        dictation.hooks.isTrusted = { false }
         check(dictation.blocker()?.what == "No dictation app is chosen yet")
         settings.choose(app: .find("superwhisper"))
         check(dictation.blocker()?.what == "Open Pocket can’t press your hotkey yet")
-        dictation.isTrusted = { true }
+        dictation.hooks.isTrusted = { true }
         check(dictation.blocker()?.what == "No hotkey is set for Superwhisper yet")
         settings.shortcut = .openWhispr
         check(dictation.blocker() == nil)
         settings.choose(app: .hex)
-        dictation.isTrusted = { false }
-        check(dictation.blocker()?.what == "Hex isn’t open")
-        dictation.hexState = .ready
-        check(dictation.blocker() == nil, "Hex needs no permission")
+        dictation.hooks.isTrusted = { false }
+        check(dictation.blocker() == nil, "a closed Hex is opened, and it needs no permission")
+        dictation.hexState = .needsMicLab
+        check(dictation.blocker()?.what == "Hex doesn’t let Open Pocket choose its microphone yet")
     }
 }

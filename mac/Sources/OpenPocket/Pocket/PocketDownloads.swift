@@ -24,6 +24,8 @@ final class PocketDownloads: ObservableObject {
         var known: Set<String>?
         var deletions: [String: Deletion] = [:]
         var dictations: Set<String> = []
+        /// Fetched however short they are and whatever is set.
+        var wanted: Set<String> = []
         /// Other devices put recordings into it too, and theirs take a moment to arrive.
         var isShared = false
     }
@@ -173,17 +175,16 @@ final class PocketDownloads: ObservableObject {
         let library = hooks.library()
         let new = files.filter { file in
             library.known?.contains(file.id) == false && !saved.contains(file.id) && library.deletions[file.id] == nil
-                && !Clutter.isThrowaway(id: file.id, seconds: Double(file.seconds), dictations: library.dictations)
+                && (library.wanted.contains(file.id) || !Clutter.isThrowaway(id: file.id, seconds: Double(file.seconds), dictations: library.dictations))
         }
         if new != waiting { waiting = new }
     }
 
     /// The recording to fetch now, if any.
     private func next() -> RecorderFile? {
-        guard isWanted || hooks.isOn() == true else { return nil }
-        let isShared = hooks.library().isShared
+        let library = hooks.library(), isOn = hooks.isOn() == true
         return waiting.first { file in
-            guard isWanted || !mustWait(file, isShared) else { return false }
+            guard isWanted || library.wanted.contains(file.id) || (isOn && !mustWait(file, library.isShared)) else { return false }
             guard let failure = failures[file.id] else { return true }
             return failure.count < 2 || Date().timeIntervalSince(failure.last) > 30 * 60
         }

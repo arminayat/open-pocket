@@ -38,6 +38,18 @@ final class SettingsStore: ObservableObject {
     @Published var shortcut: Shortcut? { didSet { saveShortcut() } }
     @Published var style: HotkeyStyle { didSet { defaults.set(style.rawValue, forKey: "hotkeyStyle") } }
     @Published var reduceBoom: Bool { didSet { defaults.set(reduceBoom, forKey: "reduceBoom") } }
+    /// The app that gets the text wherever the person is; nil for the one in front.
+    @Published var dictatesInto: MacApp? { didSet { defaults.set(dictatesInto.flatMap { try? JSONEncoder().encode($0) }, forKey: "dictatesInto") } }
+    /// A press of the Pocket's button right after a dictation sends it.
+    @Published var pressAgainSends: Bool { didSet { defaults.set(pressAgainSends, forKey: "pressAgainSends") } }
+    /// Two quick presses record a thought instead of dictating.
+    @Published var savesThoughts: Bool { didSet { defaults.set(savesThoughts, forKey: "savesThoughts") } }
+    /// Thoughts become reminders too.
+    @Published var remindsOfThoughts: Bool { didSet { defaults.set(remindsOfThoughts, forKey: "remindsOfThoughts") } }
+    /// The person doesn't want Hex to be asked directly.
+    @Published var hexHintDismissed: Bool { didSet { defaults.set(hexHintDismissed, forKey: "hexHintDismissed") } }
+    /// Hex could take dictations when it last answered. Until it is open again that counts.
+    @Published var hexWasReady: Bool { didSet { defaults.set(hexWasReady, forKey: "hexWasReady") } }
     @Published var paused: Bool { didSet { defaults.set(paused, forKey: "paused") } }
     /// No dictation at all: the Pocket's button always records, and setup is done once the Pocket is connected.
     @Published var recordingsOnly: Bool { didSet { defaults.set(recordingsOnly, forKey: "recordingsOnly") } }
@@ -71,6 +83,12 @@ final class SettingsStore: ObservableObject {
         appID = d.string(forKey: "dictationApp") ?? (usedDefaults ? "openwhispr" : DictationApp.none.id)
         style = HotkeyStyle(rawValue: d.string(forKey: "hotkeyStyle") ?? "") ?? .toggle
         reduceBoom = d.object(forKey: "reduceBoom") as? Bool ?? true
+        dictatesInto = d.data(forKey: "dictatesInto").flatMap { try? JSONDecoder().decode(MacApp.self, from: $0) }
+        pressAgainSends = d.bool(forKey: "pressAgainSends")
+        savesThoughts = d.bool(forKey: "savesThoughts")
+        remindsOfThoughts = d.bool(forKey: "remindsOfThoughts")
+        hexHintDismissed = d.bool(forKey: "hexHintDismissed")
+        hexWasReady = d.bool(forKey: "hexWasReady")
         paused = d.bool(forKey: "paused")
         recordingsOnly = d.bool(forKey: "recordingsOnly")
         showInDock = d.object(forKey: "showInDock") as? Bool ?? true

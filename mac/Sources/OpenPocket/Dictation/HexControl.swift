@@ -12,7 +12,8 @@ let userHome: URL = {
 
 /// The Hex app itself.
 enum HexApp {
-    static var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "anomaly.hex") }
+    static let bundleID = "anomaly.hex"
+    static var url: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) }
 
     static func open() {
         guard let url else { return }
@@ -73,16 +74,50 @@ enum HexControl {
         try check(await send(["command": "settings-set", "key": "labs.dictation_mic", "value": "on"]))
     }
 
-    static func startDictation() async throws {
-        try check(await send(["command": "dictation", "action": "start", "mic": micName]))
+    /// Opens Hex if it is closed, and waits until it answers. True when it had to be opened.
+    @discardableResult
+    static func wake() async throws -> Bool {
+        guard await state() == .notRunning else { return false }
+        HexApp.open()
+        for _ in 0..<40 {
+            await sleep(ms: 500)
+            if await state() != .notRunning { return true }
+        }
+        throw Failure(message: "Hex didn’t open.", isAboutHex: true)
     }
 
-    static func stopDictation() async throws {
-        try check(await send(["command": "dictation", "action": "stop"]))
+    static func startDictation() async throws {
+        let isNew = try await wake()
+        for attempt in 0... {
+            let reply = try await send(["command": "dictation", "action": "start", "mic": micName])
+            // Just after it was opened it still loads its speech model.
+            if attempt < (isNew ? 20 : 6), reply["code"] as? String == "not-ready" {
+                await sleep(ms: 500)
+                continue
+            }
+            try check(reply)
+            // It was recording already. That may be one of ours it was never told to stop, or something else.
+            if reply["changed"] as? Bool == false, AudioDevices.pocketMic.map(AudioDevices.isInUse) != true {
+                throw Failure(message: "Hex is already listening to another microphone.")
+            }
+            return
+        }
+    }
+
+    /// Throws when Hex drops the dictation because it heard nothing. False when it wasn't listening any more.
+    static func stopDictation() async throws -> Bool {
+        let reply = try await send(["command": "dictation", "action": "stop"])
+        try check(reply)
+        return reply["changed"] as? Bool != false
     }
 
     static func cancelDictation() async {
         _ = try? await send(["command": "dictation", "action": "cancel"])
+    }
+
+    /// Dictations Hex still writes down or pastes; nil when it doesn't answer.
+    static func pendingJobs() async -> Int? {
+        ((try? await send(["command": "status"]))?["capture"] as? [String: Any])?["pending_jobs"] as? Int
     }
 
     private static func check(_ reply: [String: Any]) throws {
@@ -93,6 +128,10 @@ enum HexControl {
             throw Failure(message: "Hex needs Labs › Pick the microphone from the CLI. Turn it on in Open Pocket’s Setup.")
         case "not-found":
             throw Failure(message: "Hex can’t find Pocket Mic. Check that it’s installed in Setup.")
+        case "not-ready":
+            throw Failure(message: "Hex isn’t set up yet. Open Hex and finish its setup.")
+        case "discarded":
+            throw Failure(message: "Hex heard only silence.")
         default:
             throw Failure(message: "Hex refused: \(reply["message"] as? String ?? code)")
         }
@@ -153,16 +192,15 @@ enum HexControl {
 
     // MARK: - History
 
-    /// The first Hex dictation saved between `start` and two minutes after `end`, from `history.json`.
-    static func text(start: Date, end: Date) -> String? {
+    /// The first text Hex saved to `history.json` in that time. It does so when it is done with a dictation.
+    static func text(from: Date, to: Date) -> String? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("history.json")),
               let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let entries = root["entries"] as? [[String: Any]] else { return nil }
-        let from = (start.timeIntervalSince1970 - 2) * 1000
-        let to = (end.timeIntervalSince1970 + 120) * 1000
         return entries
             .compactMap { e -> (Double, String)? in
-                guard let t = (e["timestamp_ms"] as? NSNumber)?.doubleValue, t >= from, t <= to,
+                guard let t = (e["timestamp_ms"] as? NSNumber)?.doubleValue,
+                      t >= from.timeIntervalSince1970 * 1000, t <= to.timeIntervalSince1970 * 1000,
                       let text = e["final_text"] as? String, !text.isEmpty else { return nil }
                 return (t, text)
             }

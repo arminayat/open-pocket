@@ -33,23 +33,25 @@ enum History {
             let start = Date(timeIntervalSince1970: s[0])
             let end = Date(timeIntervalSince1970: s[1])
             return DictationEntry(date: start, seconds: end.timeIntervalSince(start),
-                                  text: text(source, start: start, end: end))
+                                  text: text(source, end: end))
         }
     }
 
-    private static func text(_ source: Source, start: Date, end: Date) -> String? {
+    /// The first text the app saved after the dictation's end.
+    private static func text(_ source: Source, end: Date) -> String? {
+        let to = end.addingTimeInterval(120)
         switch source {
         case .none: return nil
-        case .openWhispr: return openWhisprText(after: end)
-        case .hex: return HexControl.text(start: start, end: end)
+        // Its times have no fractions.
+        case .openWhispr: return openWhisprText(from: end.addingTimeInterval(-2), to: to)
+        case .hex: return HexControl.text(from: end, to: to)
         }
     }
 
     private static let dbPath = userHome
         .appendingPathComponent("Library/Application Support/open-whispr/transcriptions.db").path
 
-    /// The first completed OpenWhispr dictation saved within two minutes after `end`.
-    private static func openWhisprText(after end: Date) -> String? {
+    private static func openWhisprText(from: Date, to: Date) -> String? {
         var db: OpaquePointer?
         guard sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_close(db) }
@@ -62,8 +64,8 @@ enum History {
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(stmt) }
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-        sqlite3_bind_text(stmt, 1, fmt.string(from: end.addingTimeInterval(-2)), -1, transient)
-        sqlite3_bind_text(stmt, 2, fmt.string(from: end.addingTimeInterval(120)), -1, transient)
+        sqlite3_bind_text(stmt, 1, fmt.string(from: from), -1, transient)
+        sqlite3_bind_text(stmt, 2, fmt.string(from: to), -1, transient)
         guard sqlite3_step(stmt) == SQLITE_ROW, let c = sqlite3_column_text(stmt, 0) else { return nil }
         return String(cString: c)
     }

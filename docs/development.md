@@ -53,6 +53,11 @@ The first command runs TypeScript, lint, Node tests and Expo dependency alignmen
 5. **Deleting.** Delete a test recording and check that it disappears from the recorder at the next connection, and from a second device. Only use recordings nobody needs: this can’t be undone.
 6. **Optional providers.** Use authorized test audio and an account approved for any charges. Verify sign-in, model selection, transcription, summary generation and cancellation separately. Test automatic processing with a small known queue. Review [provider research](research/transcription-providers.md) and current provider terms before using real content.
 7. **iCloud.** Use signed builds with the same container and Apple Account. Enable sync on two devices, one of them a Mac, add a note and confirm playback and text on the second device. Edit offline on both, reconnect and check that both revisions remain. Test disabling sync, storage errors and account changes. A successful local check doesn’t confirm delivery to another device.
+8. **Dictation on the Mac.** Do it with Hex connected directly, then with another app and its hotkey. The Mac’s own checks use stand-ins for all of this.
+   - **Sound:** dictate with the Mac’s speakers as the output, then with Bluetooth headphones, and right after the Mac woke up. Every press must end in text. Start with Hex closed and talk at once: no word may be missing.
+   - **Quick presses:** turn on **Send it, too** and **Save a thought**. Find out whether the Pocket takes two presses that follow quickly, how long its messages take (`log show --info --last 10m --predicate 'subsystem == "com.nestorcodecrafters.openpocket.mac"'` has “pressed again after … s” and “two presses within … s”), and that it never begins a reset. The limits are `sendsWithin` and `thoughtWithin` in [`DictationController`](../mac/Sources/OpenPocket/Dictation/DictationController.swift).
+   - **Trouble:** press Escape in the middle, quit Hex, switch Bluetooth off, press while a recording is being fetched. Each time a message has to say what happened, and **Copy the text** has to bring back what was said.
+   - **Types into:** choose an app, bring another one to the front, dictate and send.
 
 ## Implementation notes
 

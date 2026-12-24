@@ -18,15 +18,15 @@
 
 - `mac/Sources/OpenPocket`
   - `Pocket`: Bluetooth, keys, sign-in, downloads, recording state, hand-off, battery and "Still recording?".
-  - `Recordings`: the library: reading, writing, search, edits, device notes, player, Hex transcripts, imports.
-  - `Dictation`: audio devices, hotkey, Pocket Mic, Hex, history.
+  - `Recordings`: the library: reading, writing, search, edits, device notes, player, Hex transcripts, imports, thoughts.
+  - `Dictation`: one dictation and its controller, how each app is told to listen, the sound's way (MP3, queue, device), audio devices, hotkey, Pocket Mic, Hex, history.
   - `Gestures`: detector, tapped side, rules, presets, calibration.
   - `Connect`: the address for Claude, ChatGPT and other assistants, and what they can ask.
   - `Export`: notes and Reminders.
   - `Shared`: symlinks to `modules/*/ios/Shared`. A recursive search may skip them.
   - `Views`: one file per screen or part, `Components`, `Theme`, the setup wizard, the drawings, snapshots.
-  - `AppModel`, `Settings`, `StatusMenu`, `Notifications`, `SystemSettings`, `Support`.
-- `mac/Tests`: all checks, run by `run.sh`. `PocketMicChecks.sh` tests the installer in a temporary folder.
+  - `AppModel`, `MacApp` (another app on this Mac), `Settings`, `StatusMenu`, `Notifications`, `SystemSettings`, `Support`.
+- `mac/Tests`: all checks, run by `run.sh`. `DictationDesk.swift` stands in for the Pocket, the dictation app and the Mac. `PocketMicChecks.sh` tests the installer in a temporary folder.
 - `mac/Resources`: icon, font, tap samples, the installer and the extension for Claude.
 - `build-app.sh` (local build), `testflight.sh`, `release.sh`, `xcode-export.sh`, and an entitlements file per variant.
 

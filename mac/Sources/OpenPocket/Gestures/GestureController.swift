@@ -200,7 +200,7 @@ final class GestureController: ObservableObject {
         let loc = fingerprint.flatMap { location.predict($0) }
 
         let outcome: GestureOutcome
-        var ranFor: GestureApp?
+        var ranFor: MacApp?
         if calibration.isCollecting {
             calibration.handle(g, fingerprint: fingerprint)
             outcome = .calibrating("Calibration in progress. Actions are paused.")

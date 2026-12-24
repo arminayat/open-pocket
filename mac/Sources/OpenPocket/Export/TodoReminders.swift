@@ -42,6 +42,22 @@ final class TodoReminders: ObservableObject {
         await refresh(recording)
     }
 
+    /// A thought as one reminder: its words, or how they begin, with all of them below. Whether it was added.
+    @MainActor
+    func add(thought text: String, of recording: LibraryRecording) async -> Bool {
+        guard await isAllowed() else { return false }
+        let title = text.opening(120), day = recording.manifest.startedAt.formatted(.dateTime.day().month(.wide).year())
+        do {
+            try store.add([.init(title: title, due: nil)], note: (title == text ? "" : text + "\n\n") + "From a thought, \(day)",
+                          link: RecordingNote.link(recording.manifest.id), list: Self.list)
+        } catch {
+            problem = .failed(error.localizedDescription)
+            return false
+        }
+        await refresh(recording)
+        return true
+    }
+
     @MainActor
     func loadLists() async {
         if await isAllowed() { lists = store.lists() }

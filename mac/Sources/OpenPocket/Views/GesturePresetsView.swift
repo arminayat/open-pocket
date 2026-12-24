@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// Gesture presets: one click adds a set of actions for media, slides or calls.
 struct GesturePresetCards: View {
@@ -92,52 +91,5 @@ struct AppIcon: View {
     /// For menus, which take an NSImage.
     static func menuImage(_ bundleID: String) -> NSImage? {
         bitmap(bundleID).map { NSImage(cgImage: $0, size: NSSize(width: 16, height: 16)) }
-    }
-}
-
-/// Picks the app a gesture action is for: any app, one that's running, or one from Applications.
-struct GestureAppMenu: View {
-    @Binding var app: GestureApp?
-
-    var body: some View {
-        Menu {
-            Button("Any app") { app = nil }
-            Divider()
-            ForEach(Self.running(), id: \.bundleID) { candidate in
-                Button { app = candidate } label: {
-                    if let icon = AppIcon.menuImage(candidate.bundleID) {
-                        Label { Text(candidate.name) } icon: { Image(nsImage: icon) }
-                    } else {
-                        Text(candidate.name)
-                    }
-                }
-            }
-            Divider()
-            Button("Other app…") { if let chosen = Self.choose() { app = chosen } }
-        } label: {
-            SelectBox(text: app?.name ?? "Any app", width: 230)
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel("App, \(app?.name ?? "any app")")
-    }
-
-    /// Apps with a Dock icon that are open now, not counting Open Pocket.
-    private static func running() -> [GestureApp] {
-        let own = Bundle.main.bundleIdentifier
-        let apps = NSWorkspace.shared.runningApplications.compactMap { app -> GestureApp? in
-            guard app.activationPolicy == .regular, let id = app.bundleIdentifier, id != own else { return nil }
-            return GestureApp(bundleID: id, name: app.localizedName ?? id)
-        }
-        return Array(Set(apps)).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    private static func choose() -> GestureApp? {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.application]
-        panel.directoryURL = URL(fileURLWithPath: "/Applications")
-        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url),
-              let id = bundle.bundleIdentifier else { return nil }
-        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-        return GestureApp(bundleID: id, name: name)
     }
 }

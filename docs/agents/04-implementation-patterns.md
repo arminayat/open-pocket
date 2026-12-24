@@ -42,6 +42,9 @@
 ## Mac
 
 - Local view state lives in `Box` with `@StateObject`. Stores are main-thread `ObservableObject`s; only their async methods are `@MainActor`.
+- An `async` method that isn't `@MainActor` runs off the main thread, also when the main thread calls it. Mark every one that touches the app's state.
+- What a controller needs from the recorder, other apps and the Mac goes through its `Hooks` (`DictationController`, `HexQueue`, `PocketDownloads`, `Thoughts`), waiting and the time included. Checks put stand-ins there.
+- Play into a chosen device with `DeviceOutput`, never with `AVAudioEngine`.
 - `@Published` announces before the value changes. Use `.receive(on: RunLoop.main)` to read the new one.
 - Things people click are `Button`s, or VoiceOver and the keyboard can't reach them. A double-click is `NSApp.currentEvent?.clickCount`.
 - `.onOpenURL` belongs on the view of the `Window` scene; an own Apple Event handler left the app without a window.
@@ -51,5 +54,5 @@
 
 ## Checks
 
-- `mac/Tests` is one program with a `check()` helper; add a function and call it from `Checks.swift`. `FakePocket.swift` is the recorder for the Mac and for `pocket-recorder`.
+- `mac/Tests` is one program with a `check()` helper; add a function and call it from `Checks.swift`. `run.sh dictation thoughts` runs only those parts. Two runs at once disturb each other, because they share their settings by the program's name. `FakePocket.swift` is the recorder for the Mac and for `pocket-recorder`.
 - Synthetic data only: no accounts, uploads, billing, live sign-in or real recordings. Example names stay neutral, because the repository is public.

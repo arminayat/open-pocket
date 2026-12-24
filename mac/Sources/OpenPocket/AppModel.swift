@@ -75,13 +75,13 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
 
     init() {
-        dictation = DictationController(settings: settings, ble: ble)
+        dictation = DictationController(settings: settings, hooks: .init(ble))
         gestures = GestureController(ble: ble, rules: rules)
         handoff = PocketHandoff(ble: ble, settings: settings)
         batteryWarnings = BatteryWarnings(settings: settings)
         recordings = RecordingsModel(source: RecordingsStore.launchSource, ble: ble, settings: settings, dictation: dictation, gestures: gestures)
         pane = settings.setupDismissed ? home : .setup
-        dictation.gesturesActive = { [unowned self] in self.gestures.isActive }
+        dictation.hooks.hasGestures = { [unowned self] in self.gestures.isActive }
         ble.onEvent = { [unowned self] e in
             // A recording the app started is never a dictation.
             if !e.hasPrefix("MCU&STA") || self.ble.recorder.purpose == nil { self.dictation.handle(event: e) }
@@ -124,6 +124,7 @@ final class AppModel: ObservableObject {
             }
         }
         handoff.start()
+        dictation.start { [weak self] in self?.showDictation() }
         recordings.start { [weak self] in self?.showRecordings() }
         $key.dropFirst().map { $0 != nil }.removeDuplicates().receive(on: RunLoop.main)
             .sink { [weak self] in self?.recordings.keyChanged(hasKey: $0) }.store(in: &bag)
@@ -147,6 +148,11 @@ final class AppModel: ObservableObject {
         dictation.checkBlocker()
     }
 
+    private func showDictation() {
+        pane = .dictate
+        showWindow?()
+    }
+
     func showRecordings() {
         pane = .recordings
         showWindow?()
@@ -156,16 +162,26 @@ final class AppModel: ObservableObject {
         Task { @MainActor in
             let s = await HexControl.state()
             if s != dictation.hexState { dictation.hexState = s }
+            if s != .notRunning, settings.hexWasReady != (s == .ready) { settings.hexWasReady = s == .ready }
         }
     }
 
     /// Turns on Hex's Labs › Pick the microphone from the CLI, on the person's click.
     func enableHexMicLab() {
         Task { @MainActor in
-            do { try await HexControl.enableMicLab(); hexError = nil }
-            catch { hexError = error.localizedDescription }
+            do {
+                try await HexControl.wake()
+                try await HexControl.enableMicLab()
+                hexError = nil
+            } catch { hexError = error.localizedDescription }
             refreshHex()
         }
+    }
+
+    /// Hex takes over from the app with a hotkey.
+    func connectHex() {
+        settings.choose(app: .hex)
+        enableHexMicLab()
     }
 
     // MARK: - Setup
@@ -173,7 +189,10 @@ final class AppModel: ObservableObject {
     /// Hex needs no hotkey, so Open Pocket presses no keys for it; Accessibility is then optional,
     /// for gesture actions that press keys.
     var accessibilityDone: Bool { accessibility || settings.app.viaHex }
-    var dictationAppDone: Bool { settings.app.viaHex ? dictation.hexState == .ready : settings.app.isChosen && settings.shortcut != nil }
+    var dictationAppDone: Bool {
+        guard settings.app.viaHex else { return settings.app.isChosen && settings.shortcut != nil }
+        return dictation.hexState == .ready || (dictation.hexState == .notRunning && settings.hexWasReady)
+    }
 
     /// Without dictation there is less to do.
     var setupTasks: [SetupStep] { SetupStep.basics + (settings.recordingsOnly ? [] : SetupStep.forDictation) }

@@ -12,6 +12,7 @@ struct Shortcut: Codable, Equatable {
         keyCode: 47,
         modifiers: CGEventFlags([.maskCommand, .maskShift]).rawValue,
         display: "⌘⇧.")
+    static let returnKey = Shortcut(keyCode: 36, modifiers: 0, display: "↩")
 
     static func optionKey(_ code: UInt16) -> Shortcut? {
         switch Int(code) {

@@ -144,7 +144,7 @@ struct OnboardingView: View {
         case .accessibility: return Illustration.hotkey(model.settings.shortcut, allowed: model.accessibility)
         case .app:
             let app = model.settings.app
-            let detail = !app.isChosen ? "None yet" : app.viaHex ? (model.dictation.hexState == .ready ? "Ready" : "Not ready yet")
+            let detail = !app.isChosen ? "None yet" : app.viaHex ? (model.dictationAppDone ? "Ready" : "Not ready yet")
                 : model.settings.shortcut?.display ?? "No hotkey yet"
             return Illustration.dictationApp(appName: app.isChosen ? app.name : "Dictation app", detail: detail, ready: model.dictationAppDone)
         case .done: return model.setupComplete && !model.settings.recordingsOnly ? Illustration.ready() : connection

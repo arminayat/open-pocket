@@ -61,13 +61,18 @@ enum AudioDevices {
 
     static func isPocketMic(_ id: AudioDeviceID) -> Bool { uid(id) == pocketMicUID }
 
-    static func transport(_ id: AudioDeviceID) -> UInt32 {
-        var addr = address(kAudioDevicePropertyTransportType)
+    private static func number(_ id: AudioDeviceID, _ selector: AudioObjectPropertySelector) -> UInt32 {
+        var addr = address(selector)
         var value: UInt32 = 0
         var size = UInt32(MemoryLayout<UInt32>.size)
         guard AudioObjectGetPropertyData(id, &addr, 0, nil, &size, &value) == noErr else { return 0 }
         return value
     }
+
+    static func transport(_ id: AudioDeviceID) -> UInt32 { number(id, kAudioDevicePropertyTransportType) }
+
+    /// Whether any app listens to the device or plays into it right now.
+    static func isInUse(_ id: AudioDeviceID) -> Bool { number(id, kAudioDevicePropertyDeviceIsRunningSomewhere) != 0 }
 
     /// Microphones other than Pocket Mic: built-in first, virtual and combined devices last.
     static func inputs() -> [AudioDeviceID] {

@@ -111,8 +111,7 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Row(title: "Accessibility", detail: model.usesDictation && !model.settings.app.viaHex ? "Needed to press \(model.settings.app.name)’s hotkey." : "Only gestures that press keys need it.",
-                    showDivider: false) {
+                Row(title: "Accessibility", detail: accessibilityUse, showDivider: false) {
                     if model.accessibility {
                         Text("Allowed").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.chipGreenText)
                     } else {
@@ -130,6 +129,12 @@ struct SettingsView: View {
         }
     }
 
+    private var accessibilityUse: String {
+        if model.usesDictation, !model.settings.app.viaHex { return "Needed to press \(model.settings.app.name)’s hotkey." }
+        return model.usesDictation && model.settings.pressAgainSends ? "Needed to send what you dictated, and for gestures that press keys."
+            : "Only gestures that press keys need it."
+    }
+
     private var dictation: some View {
         RowGroup(title: "Dictation") {
             Row(title: "Dictation app", detail: "Turns your voice into text. Open Pocket only hands it the audio.") { DictationAppMenu() }
@@ -145,6 +150,9 @@ struct SettingsView: View {
                     Segmented(selection: Binding(get: { model.settings.style }, set: { model.settings.style = $0 }),
                               options: HotkeyStyle.allCases.map { ($0, $0.label) })
                 }
+            }
+            Row(title: "Your Pocket’s button", detail: "Send what you dictated with one more press\(model.settings.app.viaHex ? ", or save a thought with two" : "").") {
+                Button("Open") { model.pane = .dictate }.buttonStyle(SecondaryButtonStyle(compact: true))
             }
             Row(title: "Reduce boominess", detail: "Cuts low rumble when the Pocket is close to your mouth.") {
                 Switch(isOn: Binding(get: { model.settings.reduceBoom }, set: { model.settings.reduceBoom = $0 }), label: "Reduce boominess")

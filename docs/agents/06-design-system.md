@@ -34,6 +34,9 @@ Quiet, typographic, one thing to do at a time. Instrument Serif for titles, the 
 - **Setup** fills the window: progress segments on top, text on the left, a drawing on the right, one primary button at the bottom right.
 - **Drawings** are isometric line drawings (`Isometric`, `IsoDrawing`, `Illustrations`): one stroke width, tones instead of hues, dashed outlines for what is missing, and orange only for what is live or was just done.
 - A gesture shows a small label at the top of the screen for 1.4 seconds, with a quiet tick.
+- **Sounds** are the Mac's own, played quietly: Tink for "it ran" and "talk now, your thought is being recorded", Pop for "sent", Basso for "failed". The dictation app has tones for start, stop and errors, so dictating adds none.
+- **Ways to press the button** are drawn, not only described: an orange dot is a press, grey bars are talking (`PressPattern`).
+- Who dictates looks at another app, so what they must know comes as a notification, too. It has the button that helps and goes away once it no longer matters. A title says what happened, the text why and what to do.
 - Orange means attention (low battery, something missing), green means done or connected, red means recording or deleting.
 
 ## App icon

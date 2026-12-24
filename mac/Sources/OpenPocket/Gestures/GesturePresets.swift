@@ -34,13 +34,13 @@ struct GesturePreset: Identifiable {
             rule(.tap2, .keys(.commandShift(49, "Space")), in: slack),
         ])
 
-    static let keynote = GestureApp(bundleID: "com.apple.iWork.Keynote", name: "Keynote")
-    static let powerPoint = GestureApp(bundleID: "com.microsoft.Powerpoint", name: "PowerPoint")
-    static let zoom = GestureApp(bundleID: "us.zoom.xos", name: "Zoom")
-    static let teams = GestureApp(bundleID: "com.microsoft.teams2", name: "Microsoft Teams")
-    static let slack = GestureApp(bundleID: "com.tinyspeck.slackmacgap", name: "Slack")
+    static let keynote = MacApp(bundleID: "com.apple.iWork.Keynote", name: "Keynote")
+    static let powerPoint = MacApp(bundleID: "com.microsoft.Powerpoint", name: "PowerPoint")
+    static let zoom = MacApp(bundleID: "us.zoom.xos", name: "Zoom")
+    static let teams = MacApp(bundleID: "com.microsoft.teams2", name: "Microsoft Teams")
+    static let slack = MacApp(bundleID: "com.tinyspeck.slackmacgap", name: "Slack")
 
-    private static func rule(_ gesture: GestureKind, _ action: GestureAction, in app: GestureApp? = nil) -> GestureRule {
+    private static func rule(_ gesture: GestureKind, _ action: GestureAction, in app: MacApp? = nil) -> GestureRule {
         GestureRule(gesture: gesture, location: nil, minConfidence: 0.7, action: action, app: app)
     }
 }

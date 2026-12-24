@@ -47,30 +47,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             print(LibraryBuilder.offlineCheck(folder: URL(fileURLWithPath: args[i + 1])))
             exit(0)
         }
-        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
-            let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
+        if let i = args.firstIndex(of: "--loopback-test"), i + 1 < args.count {
+            NSApp.setActivationPolicy(.prohibited)
+            let file = URL(fileURLWithPath: args[i + 1])
+            Task { @MainActor in
+                let result = await LoopbackTest.run(file)
+                log.info("loopback test: \(result, privacy: .public)")
+                print("loopback test:", result)
+                exit(0)
+            }
+            return
+        }
+        if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
+            let dir = URL(fileURLWithPath: args[i + 1])
             MainActor.assumeIsolated { Snapshots.render(model: model, to: dir) }
             NSApp.terminate(nil)
             return
         }
         model.settings.applyDockPolicy()
         model.showWindow = { [weak self] in self?.openMainWindow() }
-        if !CommandLine.arguments.contains("--loopback-test") { model.start() }
+        model.start()
         setUpStatusItem()
         model.objectWillChange
             .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
             .sink { [weak self] in self?.updateIcon() }
             .store(in: &bag)
-
-        if let i = CommandLine.arguments.firstIndex(of: "--loopback-test"), i + 1 < CommandLine.arguments.count {
-            let file = URL(fileURLWithPath: CommandLine.arguments[i + 1])
-            Task { @MainActor in
-                let result = await self.model.dictation.loopbackTest(file: file)
-                log.info("loopback test: \(result, privacy: .public)")
-                print("loopback test:", result)
-                NSApp.terminate(nil)
-            }
-        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -82,8 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.recordings.finish()
-        model.dictation.releaseHotkey()
-        model.dictation.releaseInput()
+        model.dictation.quit()
     }
 
     // MARK: - Menu-bar icon

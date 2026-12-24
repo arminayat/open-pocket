@@ -31,3 +31,11 @@ extension String {
     /// For the beginning of a sentence.
     var startingSentence: String { prefix(1).uppercased() + dropFirst() }
 }
+
+extension TimeInterval {
+    /// `16s`, `1m 8s` or `2h 5m`, like the iPhone.
+    var inWords: String {
+        let s = Int(rounded())
+        return s < 60 ? "\(s)s" : s < 3600 ? "\(s / 60)m \(s % 60)s" : "\(s / 3600)h \(s / 60 % 60)m"
+    }
+}
